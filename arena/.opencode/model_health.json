@@ -1,0 +1,27 @@
+{
+ "aliyun/deepseek-v4.1-flash-1017": {
+  "ok": true,
+  "msg": "可用",
+  "ts": "2026-12-10 18:51:45"
+ },
+ "bailian/deepseek-v4-pro": {
+  "ok": false,
+  "msg": "被拒：Access denied",
+  "ts": "2026-12-10 18:46:00"
+ },
+ "aliyun/qwen4-max": {
+  "ok": true,
+  "msg": "可用",
+  "ts": "2026-12-10 19:00:06"
+ },
+ "aliyun/ZHIPU/GLM-5.4": {
+  "ok": false,
+  "msg": "\u001b[91m\u001b[1mError: \u001b[0mThe product is not activated, please confirm that you have activated products and try again after ac",
+  "ts": "2026-12-10 19:00:15"
+ },
+ "bailian/kimi-k3.1-pro": {
+  "ok": false,
+  "msg": "被拒：Access denied",
+  "ts": "2026-12-10 19:00:16"
+ }
+}

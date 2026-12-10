@@ -1,0 +1,11 @@
+# 不要提交的东西
+_shots*/
+__pycache__/
+*.pyc
+*.keep
+*.keep2
+*.keep3
+*.bak
+*.bak-live
+logs/
+_trash/

@@ -1,0 +1,197 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "default_agent": "ctf-commander",
+  "provider": {
+    "cyber": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "cyber",
+      "options": {
+        "baseURL": "https://ai.laai0.cc/v1",
+        "apiKey": "REDACTED-BY-PACKAGER"
+      },
+      "models": {
+        "deepseek-v4.1-flash-1017-cyber": {
+          "name": "deepseek-v4.1-flash-1017-cyber"
+        }
+      }
+    },
+    "aliyun": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Aliyun Bailian",
+      "options": {
+        "baseURL": "https://ws-ik6cuejxqi77stos.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+        "apiKey": "REDACTED-BY-PACKAGER"
+      },
+      "models": {
+        "deepseek-v4.1-flash-1017": {
+          "name": "DeepSeek V4.1 Flash 1017"
+        },
+        "qwen4-max": {
+          "name": "qwen4-max"
+        },
+        "ZHIPU/GLM-5.4": {
+          "name": "ZHIPU/GLM-5.4"
+        },
+        "kimi-k3.1-pro": {
+          "name": "kimi-k3.1-pro"
+        }
+      }
+    },
+    "bailian": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Aliyun Bailian",
+      "options": {
+        "baseURL": "https://ws-wfm3m5aj57g37cc2.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+        "apiKey": "REDACTED-BY-PACKAGER"
+      },
+      "models": {
+        "deepseek-v4.1-flash": {
+          "name": "DeepSeek V4.1 Flash (Bailian)",
+          "reasoning": true
+        },
+        "deepseek-v4.1-flash-1017": {
+          "name": "DeepSeek V4.1 Flash 1017 (Bailian)",
+          "reasoning": true
+        },
+        "deepseek-v4-pro": {
+          "name": "DeepSeek V4 Pro (Bailian)",
+          "reasoning": true
+        },
+        "qwen3.8-max": {
+          "name": "Qwen 3.8 Max (Bailian)",
+          "reasoning": true
+        },
+        "kimi-k3.1-pro": {
+          "name": "Kimi K3.1 Pro (Bailian)",
+          "reasoning": true
+        },
+        "glm-5.3": {
+          "name": "GLM 5.3 (Bailian)",
+          "reasoning": true
+        }
+      }
+    }
+  },
+  "permissions": [
+    {
+      "action": "edit",
+      "resource": "**/.opencode/**",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": ".opencode/**",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "**/AGENTS.md",
+      "effect": "ask"
+    },
+    {
+      "action": "edit",
+      "resource": "AGENTS.md",
+      "effect": "ask"
+    },
+    {
+      "action": "edit",
+      "resource": "**/tools/**",
+      "effect": "ask"
+    },
+    {
+      "action": "edit",
+      "resource": "tools/**",
+      "effect": "ask"
+    },
+    {
+      "action": "edit",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "read",
+      "resource": "**/.cf_token.json",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "**/.cf_config.json",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "*iex *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*Invoke-Expression*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*Remove-Item*Recurse*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*git push*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "rm *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "Remove-Item *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "del *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "glob",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "grep",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "webfetch",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "websearch",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "skill",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "subagent",
+      "resource": "*",
+      "effect": "allow"
+    }
+  ]
+}

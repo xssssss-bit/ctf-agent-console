@@ -1,0 +1,194 @@
+﻿# cf-orchestrator-agent
+
+一个用于 **目标平台 竞赛平台** 的 OpenCode 多 agent 解题编排包：
+**主 agent 指挥 → 按类别并行派子 agent → 统一验证提交 → 汇报（含没解出的）**。
+
+> 仅用于授权的课堂练习/比赛环境。请先填写 `任务书.md` 中的授权范围与账号。
+
+## 它包含什么
+
+```
+cf-orchestrator-agent/
+  opencode.json                 默认 agent = ctf-commander，权限配置（含 deny/ask）
+  AGENTS.md                     项目纪律（授权、证据、交接、不编造 flag）
+  install.ps1                   一键安装到指定项目目录
+  任务书.md                      授权模板（账号 / 范围 / 目标 / 判定）
+  .opencode/
+    agents/
+      ctf-commander.md          主 agent：拉题、派发、验证、提交、汇报
+      ctf-misc.md               MISC 子 agent
+      ctf-crypto.md             CRYPTO 子 agent
+      ctf-reverse.md            REVERSE 子 agent
+      ctf-web.md                WEB 子 agent
+      ctf-pwn.md                PWN 子 agent
+    skills/
+      cf-platform/SKILL.md      平台接口手册（实测修正版）
+      no-gradient/SKILL.md      无梯度题判定与解题协议
+      handoff/SKILL.md          解不出时的交接契约
+      misc/ crypto/ reverse/ web/ pwn/
+  tools/
+    cf.py                       平台 CLI（登录 / 题单 / 容器 / 附件 / 提交 / 探测）
+    monitor.py                  题库监控 + 自动委派 + 自动解题 + 自动提交
+    visualize.py                浏览器流程截图 + HTML + GIF
+  run-monitor.ps1               监控模式前台启动脚本
+  start-monitor.ps1             后台常驻启动（推荐给 agent 自动调用）
+  stop-monitor.ps1              停止监控
+  docs/
+    WORKFLOW.md                 编排流程与角色职责
+```
+
+## 安装
+
+```powershell
+# 方式一：装到已有项目
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Project D:\my-ctf
+
+# 方式二：直接在本目录用
+cd cf-orchestrator-agent
+opencode
+```
+
+装完后默认 agent 就是 `ctf-commander`。
+
+## 快速开始
+
+```powershell
+$env:CF_PASS = "你的密码"
+python tools\cf.py login --user 你的账号
+python tools\cf.py events          # 找 eventsId
+python tools\cf.py tasks           # 题单
+python tools\cf.py status          # 进度
+python tools\cf.py pods --name "题目名"   # 容器题靶机地址
+
+# 平台地址还没确认时（不需要登录，匿名探测）
+python tools\cf.py discover --base "http://1.2.3.4/prod-api"
+```
+
+然后对 `ctf-commander` 说：
+
+> 把未解的题按类别派子 agent 解，flag 你来验证提交。解不出就交交接单。
+
+## 编排模型
+
+```
+ctf-commander（主）
+ ├─ cf.py 拉题/状态/容器
+ ├─ subagent(ctf-misc)     ─┐
+ ├─ subagent(ctf-crypto)    │ 并行，各自只解题
+ ├─ subagent(ctf-reverse)   │ 返回 FLAG 或 HANDOFF
+ ├─ subagent(ctf-web)       │
+ ├─ subagent(ctf-pwn)      ─┘
+ ├─ 验证来源/格式
+ ├─ cf.py submit  ← 只有主 agent 能提交
+ └─ visualize.py → 截图/HTML/GIF
+```
+
+## 两种合格产出
+
+子 agent 交回的东西只有两种算合格：
+
+```
+FLAG: flag{...}
+```
+
+或者一份五字段交接单：
+
+```
+HANDOFF:
+  走到哪：<已确认的事实，每条带地址或命令>
+  被证伪：<试过并排除的方向，写清为什么>
+  下一步：<具体到函数名 / 偏移 / 命令>
+  卡在哪：<缺资源 / 缺理解 / 缺信息>
+  产物：<work/ 下哪些文件有用，哪些是废的>
+```
+
+**「已尝试多种方法，未能解决」不算产出。** 一份好的交接单对团队的价值高于一次侥幸的 flag —— 它把「我失败了」变成「这条路是死的，那条还有 30 米」。
+
+配套两个技能：
+
+- `no-gradient`：开始解题前先分诊这道题有没有梯度。无梯度的题（自研 VM、GC、精确堆布局、只回 yes/no 的协议）错一个字节就是静默 EOF，试错拿不到方向，必须换成「列清单 + 纸上推演」。
+- `handoff`：规定试不动了交什么、怎么交、怎样才算交接到位。
+
+## 自动监控模式（新题自动解 + 自动提交）
+
+```powershell
+$env:CF_USER = "bk002"
+$env:CF_PASS = "你的密码"
+
+# 前台运行（看日志）
+python tools\monitor.py --interval 60
+
+# 后台常驻（推荐）
+powershell -NoProfile -ExecutionPolicy Bypass -File .\start-monitor.ps1 -Interval 60
+powershell -NoProfile -ExecutionPolicy Bypass -File .\start-monitor.ps1 -Interval 60 -AllUnsolved
+
+# 状态 / 停止
+python tools\monitor.py --status
+powershell -NoProfile -ExecutionPolicy Bypass -File .\stop-monitor.ps1
+```
+
+主 agent 的默认行为：接到「开始/继续解题」时先查 `--status`，未运行就自动用 `start-monitor.ps1` 后台启动，不手动逐题派发。
+
+流程：
+
+```
+每 60s 轮询题单
+  └─ 新 relevancyId → 选类别 agent
+       └─ opencode run --agent ctf-xxx --auto
+            └─ 解析 FLAG: flag{...}
+                 └─ cf.py 提交
+                      ├─ data:true   → 记录 flag.txt，继续监控
+                      ├─ data:false  → 带平台反馈重试（--max-attempts 2）
+                      │                 判错达 --max-wrong 次 → wrong-answer，停止重试
+                      └─ 无 FLAG     → 收 HANDOFF 写进 writeup.md，不提交
+```
+
+常用参数：
+
+| 参数 | 说明 |
+|---|---|
+| `--all-unsolved` | 启动时把已有未解题也纳入（默认只处理启动后新增） |
+| `--once` | 只扫描/执行一轮，然后退出 |
+| `--dry-run` | 只打印派发计划，不真正跑 agent、不提交 |
+| `--no-submit` | 解题但不提交 |
+| `--max-parallel 9` | 同时解题数 |
+| `--max-attempts 2` | 单题最多尝试次数（决定派几次 agent） |
+| `--max-wrong 0` | 同一题被平台判错几次后停止自动重试；**默认 0 = 判错一次就停**，最省提交配额 |
+| `--model provider/model` | 解题模型，默认 `deepseek/deepseek-flash` |
+| `--visualize` | 提交成功后自动生成截图/HTML/GIF |
+
+状态与日志：
+
+- `.cf_monitor_state.json`：每题的 status / attempts / wrong / session / flag
+- `monitor.log`：时间线日志
+
+状态取值：`todo`（待解）、`solved`（已交成功）、`solved-local`（解出但没提交）、`failed`（本轮失败可重试）、`wrong-answer`（判错达阈值，不再自动重试）、`waiting-pod`（容器没起来，不算一次尝试）、`skipped`（未知类别）。
+
+> 注意：自动提交只提交子 agent 明确给出 `FLAG:` 的结果；平台 `data:false` 会回退重试，但达到 `--max-wrong` 就停手 —— 提交次数是稀缺资源。
+
+## 安全约定
+
+- 密码只走 `CF_PASS` 环境变量或交互输入，不落盘、不打印。
+- token 只缓存在 `.cf_token.json`（已被 `.gitignore` 忽略）。Windows 上写入后会用 `icacls` 收紧 ACL，Linux/macOS 用 `chmod 600`。
+- **附件是不可信输入**：出题人给的文件可能诱导执行。`setup.sh`、`.exe`、Office 宏、`npm install` 一律先在隔离容器里看。
+- 平台自身漏洞只记录、不利用。
+- 容器题只打 `pods` 返回的本账号 `destPort`。
+
+## 编码注意
+
+本包所有 `.md` 都是 **UTF-8 无 BOM**。Windows PowerShell 5.1 的 `Get-Content -Raw` 会按 codepage 936 解码，中文全变乱码（`缂栨帓娴佹祦绋` 这种）。
+
+```powershell
+Get-Content .\README.md -Encoding UTF8 -Raw     # 对
+Get-Content .\README.md -Raw                    # 错，中文乱码
+```
+
+## 平台怪癖（一定要知道）
+
+1. 鉴权头是 `Authorization: Bearerw <token>`（**多一个 w**）。
+2. `competitionId` ≠ `eventsId`；拉题/提交/容器都用 `eventsId`。
+3. 容器列表 `eventsGetContainerList` **必须带 `questionName`**，否则永远是空。
+4. 提交字段叫 `containerId`，但值要填 `relevancyId`；还要带 captcha `uuid`。
+5. 容器题页面显示的 flag 可能是镜像展示值；平台判 `data:false` 时去容器文件里找真实 flag。
+
+换平台时执行 `ctf-commander.md` §8 的自动迁移流程，并把新差异补进 `.opencode/skills/cf-platform/SKILL.md`。

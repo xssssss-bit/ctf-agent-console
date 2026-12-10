@@ -1,0 +1,10 @@
+.cf_token.json
+.cf_config.json
+.cf_monitor_state.json
+.cf_monitor.pid
+monitor.log
+evidence/
+challenges/
+visual-output/
+__pycache__/
+*.pyc

@@ -1,0 +1,128 @@
+
+C:\Users\shi\Desktop\智能体控制台/
+  .board.db  36864
+  .console.db  61440
+  AGENTS.md  3522
+  README-控制台.md  7914
+  README.md  24494
+  _body.txt  2478
+  _chatfix.py  4409
+  _chattick.py  1149
+  _check.js  111651
+  _dbg2.js  1055
+  _dbg_root.js  796
+  _ref_dash.png  52284
+  _shot_chat.js  1482
+  _shot_sess.js  1273
+  console.json  77
+  opencode.json  2531
+  opencode.json.bak  2045
+  srv.err.log  0
+  srv.out.log  218
+  启动控制台.bat  341
+  .opencode/
+    agents/
+      log-attribute.md  4668
+      log-cluster.md  5632
+      log-coordinator.md  6749
+      log-verifier.md  5162
+  docs/
+    acceptance.md  13212
+    design.md  13250
+    faq.md  13683
+    reproduce.md  3083
+  tools/
+    artifact_status.py  3286
+    board.py  7719
+    ctf_ui.py  35841
+    ctf_ui.py.keep2  25700
+    ctfdata.py  40811
+    ctfdata.py.keep  26708
+    experts.py  27101
+    export_taskboard.py  3320
+    glass_off.py  836
+    make_logs.py  7805
+    package.py  6468
+    pipeline.py  48465
+    pipeline.py.bak-live  30307
+    pipeline.py.keep3  40196
+    reproduce.ps1  7496
+    runner.py  8383
+    selfcheck.py  17521
+    traps.py  5478
+    usage.py  10037
+    verify_evidence.py  2957
+    webui.py  194485
+    webui.py.bak-live  110530
+    webui.py.keep  143320
+    webui.py.keep2  146624
+    webui_v1_dark.py  34387
+
+============================================================
+
+
+C:\ctf_arena/
+  .cf_blackboard.db  40960
+  .cf_config.json  2487
+  .cf_token.json  398
+  .gitignore  138
+  AGENTS.md  10875
+  CHANGELOG.md  5823
+  README-使用说明.md  6675
+  README.md  8197
+  TOOLS.md  4290
+  disasm.txt  20984
+  install.ps1  1866
+  opencode.json  4646
+  opencode.json.bak  4571
+  opencode.json.bak-20261207-180527  2926
+  run-monitor.ps1  1247
+  setup.ps1  4688
+  start-monitor.ps1  1831
+  start-shim.cmd  453
+  stop-monitor.ps1  141
+  任务书.md  1638
+  .opencode/
+    model_health.json  673
+    models_catalog.json  11474
+    agents/
+      ctf-commander.md  19926
+      ctf-crypto.md  7039
+      ctf-misc.md  6808
+      ctf-pwn.md  7674
+      ctf-reverse.md  6529
+      ctf-web.md  7349
+    skills/
+      cf-platform/
+        SKILL.md  5015
+      crypto/
+        SKILL.md  2808
+      handoff/
+        SKILL.md  8706
+      misc/
+        SKILL.md  2713
+      no-gradient/
+        SKILL.md  9025
+      pwn/
+        SKILL.md  1769
+      reverse/
+        SKILL.md  2739
+      web/
+        SKILL.md  2388
+  bin/
+    ctfkit.cmd  44
+    ctfkit.py  11372
+  docs/
+    WORKFLOW.md  3686
+  inbox/
+  tools/
+    blackboard.py  8468
+    cf.py  44962
+    check_ports.py  1354
+    digest.py  3191
+    doctor.py  6402
+    monitor.py  52711
+    openai_shim.py  27638
+    pretest.py  15292
+    reset_local.py  3788
+    visualize.py  8505

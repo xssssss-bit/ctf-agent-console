@@ -1,0 +1,233 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""团队黑板 —— 让 5 个 worker 共享同一份记忆。
+
+没有这个文件时，5 个 agent 各自在自己的会话里从零摸索：
+crypto worker 花了 20 分钟发现「这个平台的 flag 是 12 位 hex」，
+misc worker 一无所知，又花 20 分钟重新发现一遍。
+
+黑板解决三件事：
+  1. facts    跨题通用事实（平台行为、格式约定、工具坑）
+  2. attempts 每道题试过哪些假设、结果如何 —— 防止重派时重复同一个死路
+  3. solved   已解出的题与 flag —— supervisor 和 commander 的共同视图
+
+实现选择 SQLite 而不是 JSON 文件：多线程写入（ThreadPoolExecutor 最多 9 路）
+用 JSON 会互相覆盖，SQLite 自带锁。
+"""
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import threading
+import time
+
+DEFAULT_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                            ".cf_blackboard.db")
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS facts (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    topic   TEXT NOT NULL,
+    fact    TEXT NOT NULL,
+    source  TEXT DEFAULT '',
+    created TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_facts_topic ON facts(topic);
+
+CREATE TABLE IF NOT EXISTS attempts (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    rel        TEXT NOT NULL,
+    worker     TEXT DEFAULT '',
+    hypothesis TEXT NOT NULL,
+    result     TEXT DEFAULT '',
+    created    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_attempts_rel ON attempts(rel);
+
+CREATE TABLE IF NOT EXISTS solved (
+    rel     TEXT PRIMARY KEY,
+    flag    TEXT NOT NULL,
+    worker  TEXT DEFAULT '',
+    created TEXT NOT NULL
+);
+"""
+
+# 同类题之间共享的事实最多注入这么多条，防止 prompt 无限膨胀
+MAX_FACTS_IN_BRIEF = 12
+MAX_ATTEMPTS_IN_BRIEF = 6
+
+
+def _now() -> str:
+    return time.strftime("%Y-%m-%d %H:%M:%S")
+
+
+class Blackboard:
+    """线程安全的最小黑板。所有写操作走一把锁。"""
+
+    def __init__(self, path: str = DEFAULT_PATH):
+        self.path = path
+        self._lock = threading.Lock()
+        self._conn = sqlite3.connect(path, check_same_thread=False)
+        self._conn.row_factory = sqlite3.Row
+        with self._lock:
+            self._conn.executescript(SCHEMA)
+            self._conn.commit()
+
+    def close(self) -> None:
+        try:
+            self._conn.close()
+        except Exception:
+            pass
+
+    # ---------- facts ----------
+
+    def add_fact(self, topic: str, fact: str, source: str = "") -> bool:
+        """记一条事实。同一 topic+fact 重复写入会被去重。
+
+        返回 True 表示真的新增了一条，False 表示重复或空值被跳过。
+        调用方靠这个返回值统计，别自己无脑 +1 —— 否则日志会报「新增 2 条」
+        而库里一条都没多，排查时非常误导。
+        """
+        if not fact or not fact.strip():
+            return False
+        fact = fact.strip()
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT id FROM facts WHERE topic=? AND fact=?", (topic, fact)).fetchone()
+            if row:
+                return False
+            self._conn.execute(
+                "INSERT INTO facts(topic,fact,source,created) VALUES(?,?,?,?)",
+                (topic, fact, source, _now()))
+            self._conn.commit()
+            return True
+
+    def facts(self, topic: str | None = None, limit: int = 50) -> list[dict]:
+        with self._lock:
+            if topic:
+                rows = self._conn.execute(
+                    "SELECT topic,fact,source,created FROM facts WHERE topic=? "
+                    "ORDER BY id DESC LIMIT ?", (topic, limit)).fetchall()
+            else:
+                rows = self._conn.execute(
+                    "SELECT topic,fact,source,created FROM facts "
+                    "ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+        return [dict(r) for r in rows]
+
+    # ---------- attempts ----------
+
+    def record_attempt(self, rel: str, hypothesis: str, result: str = "",
+                       worker: str = "") -> None:
+        """记一次尝试。hypothesis 是「我打算验证什么」，result 是「结果如何」。"""
+        with self._lock:
+            self._conn.execute(
+                "INSERT INTO attempts(rel,worker,hypothesis,result,created) "
+                "VALUES(?,?,?,?,?)", (str(rel), worker, hypothesis.strip(), result, _now()))
+            self._conn.commit()
+
+    def attempts(self, rel: str, limit: int = 20) -> list[dict]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT worker,hypothesis,result,created FROM attempts "
+                "WHERE rel=? ORDER BY id DESC LIMIT ?", (str(rel), limit)).fetchall()
+        return [dict(r) for r in rows]
+
+    # ---------- solved ----------
+
+    def mark_solved(self, rel: str, flag: str, worker: str = "") -> None:
+        with self._lock:
+            self._conn.execute(
+                "INSERT OR REPLACE INTO solved(rel,flag,worker,created) VALUES(?,?,?,?)",
+                (str(rel), flag, worker, _now()))
+            self._conn.commit()
+
+    def solved(self) -> dict[str, str]:
+        with self._lock:
+            rows = self._conn.execute("SELECT rel,flag FROM solved").fetchall()
+        return {r["rel"]: r["flag"] for r in rows}
+
+    def is_solved(self, rel: str) -> bool:
+        with self._lock:
+            return self._conn.execute(
+                "SELECT 1 FROM solved WHERE rel=?", (str(rel),)).fetchone() is not None
+
+    # ---------- 简报 ----------
+
+    def brief_for(self, rel: str, category: str, exclude_flags_of: set[str] | None = None) -> str:
+        """给某个 worker 的本题简报。
+
+        内容：
+          - 同类题的通用事实（不含其他题的 flag）
+          - 这道题自己的历史尝试（重派时最关键：别重复死路）
+          - 团队规模与进度（让它知道自己不是一个人在解）
+        """
+        cat = (category or "").strip().lower()
+        parts: list[str] = []
+
+        fs = self.facts(cat, MAX_FACTS_IN_BRIEF)
+        if fs:
+            parts.append(f"== {cat} 类已确认事实（团队其他成员留下）==")
+            for f in fs:
+                parts.append(f"  · {f['fact']}")
+        else:
+            parts.append(f"== {cat} 类暂无共享事实：你是这一类第一个开工的 ==")
+
+        ats = self.attempts(rel, MAX_ATTEMPTS_IN_BRIEF)
+        if ats:
+            parts.append("")
+            parts.append("== 这道题已经试过的方向（不要重复）==")
+            for a in ats:
+                res = (a["result"] or "无结论").replace("\n", " ")[:200]
+                parts.append(f"  - 假设：{a['hypothesis'][:160]}")
+                parts.append(f"    结果：{res}")
+
+        others = [r for r in self.solved().keys() if str(r) != str(rel)]
+        if others:
+            parts.append("")
+            parts.append(f"== 团队进度 == 已有 {len(others)} 道题被其他成员解出。"
+                         f"不要去看它们的 writeup 或 flag —— 只说明这类题是可解的。")
+
+        return "\n".join(parts)
+
+
+def main() -> int:
+    import argparse
+    ap = argparse.ArgumentParser(description="查看团队黑板")
+    ap.add_argument("--path", default=DEFAULT_PATH)
+    ap.add_argument("--topic", help="只看某个 topic 的 facts")
+    ap.add_argument("--rel", help="只看某道题的 attempts")
+    ap.add_argument("--reset", action="store_true", help="清空黑板")
+    a = ap.parse_args()
+
+    if a.reset:
+        for p in (a.path, a.path + "-wal", a.path + "-shm"):
+            try:
+                os.remove(p)
+            except Exception:
+                pass
+        print(f"已清空 {a.path}")
+        return 0
+
+    if not os.path.exists(a.path):
+        print(f"黑板不存在：{a.path}")
+        return 0
+
+    bb = Blackboard(a.path)
+    print("== solved ==")
+    for k, v in bb.solved().items():
+        print(f"  {k}: {v}")
+    print("\n== facts ==")
+    for f in bb.facts(a.topic, 100):
+        print(f"  [{f['topic']}] {f['fact']}   ({f['source']})")
+    if a.rel:
+        print(f"\n== attempts of {a.rel} ==")
+        for x in bb.attempts(a.rel, 100):
+            print(f"  - {x['hypothesis']}  ->  {x['result']}")
+    bb.close()
+    return 0
+
+
+if __name__ == "__main__":
+    import sys
+    sys.exit(main())

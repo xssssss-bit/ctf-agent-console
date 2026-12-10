@@ -1,0 +1,63 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "default_agent": "log-coordinator",
+  "model": "aliyun/deepseek-v4.1-flash-1017",
+
+    "provider": {
+    "aliyun": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Aliyun Bailian",
+      "options": {
+        "baseURL": "https://ws-ik6cuejxqi77stos.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+        "apiKey": "REDACTED-BY-PACKAGER"
+      },
+      "models": {
+        "deepseek-v4.1-flash-1017": { "name": "DeepSeek V4.1 Flash 1017" }
+      }
+    },
+
+    "deepseek": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "DeepSeek",
+      "options": {
+        "baseURL": "https://api.deepseek.com/v1",//deepseek 接口
+        "apiKey": "REDACTED-BY-PACKAGER"////api密钥
+      },
+      "models": {
+        "deepseek-chat": {
+          "name": "DeepSeek Chat"
+        },
+        "deepseek-reasoner": {
+          "name": "DeepSeek Reasoner",
+          "reasoning": true
+        }
+      }
+    }
+  },
+
+  "permissions": [
+    { "action": "edit", "resource": "**/.opencode/**", "effect": "deny" },
+    { "action": "edit", "resource": ".opencode/**", "effect": "deny" },
+    { "action": "edit", "resource": "**/AGENTS.md", "effect": "ask" },
+    { "action": "edit", "resource": "AGENTS.md", "effect": "ask" },
+    { "action": "edit", "resource": "**/tools/**", "effect": "deny" },
+    { "action": "edit", "resource": "tools/**", "effect": "deny" },
+    { "action": "edit", "resource": "inputs/**", "effect": "deny" },
+    { "action": "edit", "resource": "*", "effect": "allow" },
+
+    { "action": "read", "resource": "*", "effect": "allow" },
+
+    { "action": "shell", "resource": "*iex *", "effect": "deny" },
+    { "action": "shell", "resource": "*Invoke-Expression*", "effect": "deny" },
+    { "action": "shell", "resource": "*Remove-Item*Recurse*", "effect": "deny" },
+    { "action": "shell", "resource": "*git push*", "effect": "ask" },
+    { "action": "shell", "resource": "*", "effect": "allow" },
+
+    { "action": "glob", "resource": "*", "effect": "allow" },
+    { "action": "grep", "resource": "*", "effect": "allow" },
+    { "action": "webfetch", "resource": "*", "effect": "deny" },
+    { "action": "websearch", "resource": "*", "effect": "deny" },
+    { "action": "skill", "resource": "*", "effect": "allow" },
+    { "action": "subagent", "resource": "*", "effect": "allow" }
+  ]
+}
