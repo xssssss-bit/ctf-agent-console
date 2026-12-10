@@ -158,7 +158,7 @@ def classify(name, text=""):
     candidates = [x for x in re.split(r"[\\s,;]+", str(name or "")) if x]
     ext_hits = []
     for candidate in candidates:
-        lower = candidate.lower().replace("\\\\", "/")
+        lower = candidate.lower().replace("\\", "/")
         for suffix, category in sorted(EXT_MAP.items(), key=lambda item: -len(item[0])):
             if lower.endswith(suffix):
                 ext_hits.append((suffix, category))
