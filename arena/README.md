@@ -163,7 +163,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\stop-monitor.ps1
 | `--max-agent-parallel 9` | 全局同时运行的 Agent 进程上限，避免题目并发 × 双路求解导致 API 过载 |
 | `--max-attempts 2` | 单题最多尝试次数（决定派几次 agent） |
 | `--max-wrong 0` | 同一题被平台判错几次后停止自动重试；**默认 0 = 判错一次就停**，最省提交配额 |
-| `--model provider/model` | 解题模型，默认 `deepseek/deepseek-flash` |
+| `--model provider/model` | Recon/默认模型，默认 `deepseek/deepseek-flash` |
+| `--solver-models model-a,model-b,model-c` | 可选异构 Solver 模型竞速；需在 OpenCode 配置对应 provider，留空时沿用 `--model` |
+| `--verifier-model provider/model` | 可选独立验证模型；留空时沿用 `--model` |
+| `--rescue-model provider/model` | 可选救援模型；留空时沿用 `--model` |
 | `--visualize` | 提交成功后自动生成截图/HTML/GIF |
 
 状态与日志：
@@ -268,3 +271,22 @@ RECON ────────────┤                         ├─ RES
 - 题目难度标记为困难/Hard/Expert，或检测到至少两个领域各有多条证据线索时，动态增加第三条 SOLVER-C。
 - 第三路优先分配给第三个有证据支撑的专家域；没有足够跨域证据时沿用主专家，但保持独立会话。
 - 单题角色调用硬上限提高到 9（RECON + 最多 3 Solver + 最多 3 Verifier + 一次 Rescue + Rescue Verifier）；全局并发仍受 `--max-agent-parallel` 限制。
+
+#### 异构模型竞速（可选）
+
+DACTF 支持按角色配置不同模型，不要求所有人使用同一个模型：
+- `--solver-models` 给并行 Solver 分配不同模型，按角色顺序循环分配。
+- `--verifier-model` 独立指定验证模型，避免 Solver 与 Verifier 共用同一模型。
+- `--rescue-model` 可把更强/更慢的模型留给前序路线失败后的 Rescue。
+- 未配置时完全兼容原来的单模型模式；模型必须已经在本机 OpenCode provider 中可用。不同 provider 的 API 费用与可用性由用户自己的配置决定。
+
+示例（仅示意，需先在 OpenCode 配置好这些模型）：
+
+```powershell
+$env:CF_SOLVER_MODELS = "provider/fast-model,provider/strong-model"
+$env:CF_VERIFIER_MODEL = "provider/independent-review-model"
+$env:CF_RESCUE_MODEL = "provider/strong-model"
+python tools/monitor.py --interval 60 --max-parallel 3 --max-agent-parallel 6 --no-submit
+```
+
+监控器的 SQLite 黑板队列现在实际参与派题：每道题使用赛事+题目唯一任务键，跨监控进程原子认领，运行期间持有租约，失败按 `--max-attempts` 有界重试；同一任务被其他监控实例持有时会进入等待态，完成后同步状态。
