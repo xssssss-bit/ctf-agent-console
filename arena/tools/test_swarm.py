@@ -2,7 +2,7 @@
 """Unit tests for the DACTF coordinator; no network or model calls."""
 import unittest
 
-from swarm import run_swarm, session_id, route_experts, extract_evidence
+from swarm import run_swarm, session_id, route_experts, extract_evidence, build_task_graph, ready_task_ids
 
 
 class SwarmTests(unittest.TestCase):
@@ -110,6 +110,35 @@ class SwarmTests(unittest.TestCase):
         self.assertEqual(result.flag, "flag{candidate_b}")
         self.assertEqual(verifier_agents, ["ctf-web", "ctf-crypto"])
         self.assertEqual(result.routed_agents, ("ctf-crypto", "ctf-web"))
+
+
+    def test_dag_enforces_recon_solver_verifier_rescue_dependencies(self):
+        graph = build_task_graph(2)
+        self.assertEqual(ready_task_ids(graph, set()), ("recon",))
+        self.assertEqual(
+            ready_task_ids(graph, {"recon"}),
+            ("solver-a", "solver-b")
+        )
+        self.assertEqual(
+            ready_task_ids(graph, {"recon", "solver-a", "solver-b"}),
+            ("verifier-a", "verifier-b")
+        )
+        self.assertEqual(
+            ready_task_ids(graph, {"recon", "solver-a", "solver-b", "verifier-a", "verifier-b"}),
+            ("rescue",)
+        )
+        self.assertEqual(
+            ready_task_ids(graph, {"recon", "solver-a", "solver-b", "verifier-a", "verifier-b", "rescue"}),
+            ("rescue-verifier",)
+        )
+
+    def test_failed_route_is_suppressed_on_retry(self):
+        primary, secondary, routed = route_experts(
+            "ctf-web", "FAILED_ROUTE: ctf-crypto\\nRSA ciphertext and PEM public key"
+        )
+        self.assertNotIn("ctf-crypto", routed)
+        self.assertEqual(primary, "ctf-web")
+
 
 
 if __name__ == "__main__":
