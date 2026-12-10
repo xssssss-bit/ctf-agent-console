@@ -157,7 +157,8 @@ class Blackboard:
         summary = " ".join(str(summary or "").split())[:600]
         if not kind or not source or not summary:
             return False
-        if "flag{" in summary.lower() or "bearer " in summary.lower() or "token=" in summary.lower():
+        sensitive_text = " ".join((kind, source, summary)).lower()
+        if any(marker in sensitive_text for marker in ("flag{", "bearer ", "token=", "api_key=", "password=", "secret=")):
             return False
         try:
             confidence = max(0.0, min(1.0, float(confidence)))
