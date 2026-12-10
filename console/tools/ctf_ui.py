@@ -614,11 +614,16 @@ async function swarmLoad(){
     '<div class="note" style="margin-top:10px">数据库：'+esc(d.db_path||'未定位')+' · '+(d.db_exists?'已连接':'尚未生成')+' · 累计消息 '+Number(d.message_count||0)+'</div>';
 }
 Object.assign(ROUTES,{swarm:["蜂群指挥中心","/users",viewSwarm]});
+let _swarmTimer=null;
 const _swarmRoute=route;
 route=function(){
   _swarmRoute.apply(null,arguments);
-  const h=(location.hash||'').replace(/^#\//,'').split('?')[0]||'dashboard';
-  if(h==='swarm') swarmLoad();
+  const h=(location.hash||'').replace(/^#\\//,'').split('?')[0]||'dashboard';
+  if(_swarmTimer){clearInterval(_swarmTimer);_swarmTimer=null;}
+  if(h==='swarm'){
+    swarmLoad();
+    _swarmTimer=setInterval(swarmLoad,5000);
+  }
 };
 
 """
