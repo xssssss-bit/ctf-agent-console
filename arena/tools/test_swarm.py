@@ -141,5 +141,33 @@ class SwarmTests(unittest.TestCase):
 
 
 
+    def test_rescue_is_dependency_gated_and_reverified(self):
+        calls = []
+
+        def runner(agent, prompt, model, timeout, session):
+            if "[ROLE: RECON]" in prompt:
+                return None, "RECON_REPORT: files inventoried", session
+            if "[ROLE: SOLVER]" in prompt or "[ROLE: SOLVER-ALT]" in prompt:
+                calls.append("solver")
+                return None, "HANDOFF: no candidate", session
+            if "[ROLE: RESCUE]" in prompt:
+                calls.append("rescue")
+                return "flag{rescued}", "independent rescue evidence", session
+            if "[ROLE: VERIFIER]" in prompt:
+                calls.append("verifier")
+                return None, "VERDICT: VERIFIED\\nreproduced", session
+            return None, "unknown", session
+
+        result = run_swarm("challenge-rescue", "ctf-misc", "plain attachment",
+                           "test/model", 30, runner)
+        self.assertTrue(result.verified)
+        self.assertEqual(result.flag, "flag{rescued}")
+        self.assertEqual(result.roles_run, ("recon", "solver", "solver-alt", "rescue", "verifier"))
+        self.assertEqual(calls.count("rescue"), 1)
+        self.assertEqual(calls.count("verifier"), 1)
+        self.assertEqual(ready_task_ids(result.task_graph, {"recon"}), ("solver-a", "solver-b"))
+
+
+
 if __name__ == "__main__":
     unittest.main()
