@@ -315,10 +315,10 @@ python tools/monitor.py --interval 60 --max-parallel 3 --max-agent-parallel 6 --
 从 `arena` 目录、在题目工作区内调用：
 
 ```powershell
-python tools/expert_tools.py --workspace . --role recon --tool list_files
-python tools/expert_tools.py --workspace . --role crypto --tool entropy --path challenge.bin
-python tools/expert_tools.py --workspace . --role reverse --tool elf_info --path challenge.elf
-python tools/expert_tools.py --workspace . --role misc --tool archive_list --path challenge.zip
+python tools/expert_tools.py --workspace "D:\\ctf-challenges\\ai-events-123\\01-example" --role recon --tool list_files
+python tools/expert_tools.py --workspace "D:\\ctf-challenges\\ai-events-123\\01-example" --role crypto --tool entropy --path files/challenge.bin
+python tools/expert_tools.py --workspace "D:\\ctf-challenges\\ai-events-123\\01-example" --role reverse --tool elf_info --path files/challenge.elf
+python tools/expert_tools.py --workspace "D:\\ctf-challenges\\ai-events-123\\01-example" --role misc --tool archive_list --path files/challenge.zip
 ```
 
 工具结果为 JSON。工具目录由 `swarm.py` 按实际派发的专家注入 Prompt；调用前还会在工具端再次校验角色白名单。
