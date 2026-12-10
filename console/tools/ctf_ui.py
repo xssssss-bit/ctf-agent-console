@@ -590,6 +590,7 @@ CSS += r"""
 .swarm-filter{min-width:240px;max-width:420px}
 @media(max-width:900px){.swarm-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.swarm-columns{grid-template-columns:1fr}}
 """
+JS += r"""
 function viewSwarm(){
   setTimeout(swarmLoad,0);
   return '<div class="card"><div class="hd"><div><h2>蜂群指挥中心</h2><div class="note">任务队列 · Agent 交接 · 独立验证 · Rescue 复盘</div></div><span class="spacer"></span><input id="swarmRel" class="swarm-filter" placeholder="按题目路径过滤（可留空）"><button class="primary mini" onclick="swarmLoad()">刷新</button></div><div class="bd"><div class="note">只读监控面板，不会启动扫描或提交 Flag。队列数据来自本机 .cf_blackboard.db。</div></div></div><div id="swarmBody" style="margin-top:14px"><div class="card"><div class="swarm-empty">正在读取蜂群状态…</div></div></div>';
@@ -619,5 +620,7 @@ route=function(){
   const h=(location.hash||'').replace(/^#\//,'').split('?')[0]||'dashboard';
   if(h==='swarm') swarmLoad();
 };
+
+"""
 
 BLOCK = CSS + JS
