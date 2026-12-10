@@ -662,7 +662,7 @@ def solve_one(events_id: str, task: dict, tok: str, st: dict, opts) -> dict:
     # DACTF：每题独立 Recon → Solver → Verifier；必要时最多一次 Rescue。
     # 每个角色拥有独立且按题目隔离的会话，绝不复用跨题的类别会话。
     swarm_result = swarm_mod.run_swarm(
-        rel, agent, prompt, opts.model, opts.timeout, run_solver
+        f"{events_id}:{rel}", agent, prompt, opts.model, opts.timeout, run_solver
     )
     flag, tail, session = swarm_result.flag, swarm_result.transcript, swarm_result.session
     entry["attempts"] = int(entry.get("attempts", 0)) + 1
