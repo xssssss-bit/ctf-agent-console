@@ -670,6 +670,40 @@ class Handler(BaseHTTPRequestHandler):
                 import traceback
                 traceback.print_exc()
                 return self._send(500, {"ok": False, "msg": "读专家失败：%s" % exc})
+        if u.path == "/api/swarm/state":
+            root = CTF.find_root()
+            app = CTF.app_dir(root) if root else ""
+            db = os.path.join(app, ".cf_blackboard.db") if app else ""
+            rel_filter = (q.get("rel") or [""])[0][:500]
+            data = {"ok": True, "db_exists": bool(db and os.path.isfile(db)),
+                    "db_path": rel(db) if db else "", "tasks": [], "messages": [],
+                    "counts": {"queued": 0, "running": 0, "done": 0, "dead": 0},
+                    "message_count": 0}
+            if db and os.path.isfile(db):
+                try:
+                    conn = sqlite3.connect("file:" + db.replace("\\", "/") + "?mode=ro", uri=True, timeout=2)
+                    conn.row_factory = sqlite3.Row
+                    try:
+                        counts = conn.execute("SELECT status,COUNT(*) n FROM swarm_tasks GROUP BY status").fetchall()
+                        data["counts"].update({str(x["status"]): int(x["n"]) for x in counts})
+                        sql = "SELECT task_id,scope,status,attempts,max_attempts,owner,lease_until,available_at,last_error,updated FROM swarm_tasks"
+                        args = []
+                        if rel_filter:
+                            sql += " WHERE scope=? OR task_id=?"
+                            args = [rel_filter, rel_filter]
+                        sql += " ORDER BY updated DESC LIMIT 100"
+                        data["tasks"] = [dict(x) for x in conn.execute(sql, args).fetchall()]
+                        if rel_filter:
+                            rows = conn.execute("SELECT id,rel,sender,recipient,kind,substr(body,1,1800) body,created FROM swarm_messages WHERE rel=? ORDER BY id DESC LIMIT 100", (rel_filter,)).fetchall()
+                        else:
+                            rows = conn.execute("SELECT id,rel,sender,recipient,kind,substr(body,1,1800) body,created FROM swarm_messages ORDER BY id DESC LIMIT 100").fetchall()
+                        data["messages"] = [dict(x) for x in rows]
+                        data["message_count"] = int(conn.execute("SELECT COUNT(*) FROM swarm_messages").fetchone()[0])
+                    finally:
+                        conn.close()
+                except sqlite3.Error as exc:
+                    data["db_error"] = str(exc)[:300]
+            return self._send(200, data)
         if u.path == "/api/ctf/state":
             root = CTF.find_root()
             evs = CTF.events(root) if root else []
