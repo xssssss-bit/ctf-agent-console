@@ -108,7 +108,7 @@ class SwarmTests(unittest.TestCase):
                            "test/model", 30, runner)
         self.assertTrue(result.verified)
         self.assertEqual(result.flag, "flag{candidate_b}")
-        self.assertEqual(verifier_agents, ["ctf-web", "ctf-crypto"])
+        self.assertEqual(verifier_agents, ["ctf-verifier", "ctf-verifier"])
         self.assertEqual(result.routed_agents, ("ctf-crypto", "ctf-web"))
 
 
@@ -198,6 +198,24 @@ class SwarmTests(unittest.TestCase):
         self.assertEqual(set(agents), {"ctf-web", "ctf-crypto", "ctf-reverse"})
         self.assertIn("solver-tertiary", result.roles_run)
         self.assertEqual(len(result.routed_agents), 3)
+
+
+
+    def test_all_candidates_use_dedicated_verifier_agent(self):
+        verifier_agents = []
+
+        def runner(agent, prompt, model, timeout, session):
+            if "[ROLE: SOLVER]" in prompt:
+                return "flag{candidate}", "candidate evidence", session
+            if "[ROLE: VERIFIER]" in prompt:
+                verifier_agents.append(agent)
+                return None, "VERDICT: VERIFIED\\nindependently reproduced", session
+            return None, "recon report", session
+
+        result = run_swarm("challenge-verifier", "ctf-misc", "ordinary misc puzzle",
+                           "test/model", 30, runner)
+        self.assertTrue(result.verified)
+        self.assertEqual(verifier_agents, ["ctf-verifier"])
 
 
 
