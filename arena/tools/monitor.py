@@ -7,6 +7,7 @@
   1. scan       轮询平台题单，发现新题与状态变化
   2. pretest    纯脚本机械快筛（0 token）：直接命中 flag 的不派 agent
   3. triage     开局调一次 ctf-commander，产出派发顺序与方向（不是每题一次）
+  4. swarm      每题独立 Recon + 自适应双/三路 Solver + 独立 Verifier + 有界 Rescue
   4. dispatch   按分类投给**长驻 worker 会话**（--session 固定 id），
                 不是每题开一个一次性进程 —— 这是"团队"与"散工"的分界
   5. learn      每个 worker 的结论写回黑板，同类题共享，重派不重复死路
@@ -19,7 +20,8 @@
   --events <id>          指定赛项（默认读 .cf_config.json）
   --all-unsolved         启动时把已存在但未解的题也纳入（默认只处理启动后新增的题）
   --interval 60          轮询间隔秒
-  --max-parallel 9       同时解题数（也等于同时活跃的 worker 会话上限）
+  --max-parallel 9       同时处理的题目数
+  --max-agent-parallel 9 全局同时运行的 Agent 进程上限（含单题并行 solver）
   --max-attempts 3       单题最多尝试次数
   --deadline HH:MM       到点自动收工退出（零人工挂机的退出条件）
   --no-triage            跳过开局分诊，纯按 pretest 优先级派发
