@@ -18,7 +18,7 @@ class PipelineQueueSafetyTests(unittest.TestCase):
         pipeline.CTF.DB = os.path.join(self.root, ".console.db")
         os.makedirs(os.path.join(self.root, ".opencode", "agents"), exist_ok=True)
         with open(os.path.join(self.root, ".opencode", "agents", "ctf-commander.md"), "w", encoding="utf-8") as fh:
-            fh.write("---\\nname: ctf-commander\\n---\\n")
+            fh.write("---\nname: ctf-commander\n---\n")
         pipeline.PIPE.update({"threads": [], "stop": False, "slots": 3, "root": None,
                               "procs": {}, "live": {}, "meta": {}})
         with pipeline.db() as con:
@@ -125,7 +125,7 @@ class PipelineQueueSafetyTests(unittest.TestCase):
                                       ("ctf-verifier", "test-provider/verify-model")):
             with open(os.path.join(self.root, ".opencode", "agents", agent_name + ".md"),
                       "w", encoding="utf-8") as fh:
-                fh.write("---\\nname: " + agent_name + "\\nmodel: " + model_name + "\\n---\\n")
+                fh.write("---\nname: " + agent_name + "\nmodel: " + model_name + "\n---\n")
 
         seen_models = []
         def fake_run(_root, role_row, role_log, timeout=900, prompt_text=None, model_override=None):
