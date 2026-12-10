@@ -17,7 +17,7 @@ from typing import Callable, Optional
 @dataclass(frozen=True)
 class SwarmConfig:
     """Hard limits for one challenge; no unbounded agent spawning."""
-    max_roles: int = 4
+    max_roles: int = 5
     timeout_seconds: int = 2700
     enable_rescue: bool = True
 
