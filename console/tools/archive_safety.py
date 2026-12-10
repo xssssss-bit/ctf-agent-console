@@ -55,6 +55,7 @@ def safe_unpack(archive_path, destination):
                     raise ValueError("symbolic links are not allowed")
                 size = int(info.file_size)
                 compressed = int(info.compress_size)
+                compressed_total += compressed
                 if size > MAX_FILE_BYTES:
                     raise ValueError("single file size limit exceeded")
                 if size and (compressed <= 0 or size / compressed > MAX_COMPRESSION_RATIO):
