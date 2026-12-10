@@ -2,7 +2,7 @@
 """Unit tests for the DACTF coordinator; no network or model calls."""
 import unittest
 
-from swarm import run_swarm, session_id, route_experts, extract_evidence, build_task_graph, ready_task_ids, pretest_candidate_hint, adaptive_solver_count, SwarmResult, verified_submission_candidate
+from swarm import run_swarm, session_id, route_experts, extract_evidence, build_task_graph, ready_task_ids, pretest_candidate_hint, adaptive_solver_count, SwarmConfig, SwarmResult, verified_submission_candidate
 
 
 class SwarmTests(unittest.TestCase):
@@ -41,6 +41,37 @@ class SwarmTests(unittest.TestCase):
         self.assertTrue(result.verified)
         self.assertEqual(result.flag, "flag{survivor}")
         self.assertIn("AGENT_ERROR", result.transcript)
+
+    def test_heterogeneous_models_are_routed_to_roles(self):
+        seen = {}
+
+        def runner(agent, prompt, model, timeout, session):
+            role = prompt.split("[ROLE: ", 1)[1].split("]", 1)[0]
+            seen.setdefault(role, []).append(model)
+            if role == "SOLVER":
+                return "flag{candidate}", "first route", session
+            if role == "VERIFIER":
+                return None, "VERDICT: REJECTED\nneed independent proof", session
+            if role == "RESCUE":
+                return "flag{rescued}", "new independent route", session
+            if role == "RESCUE":
+                return "flag{rescued}", "new independent route", session
+            if role == "VERIFIER":
+                return None, "VERDICT: VERIFIED\nreproduced", session
+            return None, "no candidate", session
+
+        config = SwarmConfig(
+            solver_models=("provider/model-a", "provider/model-b"),
+            verifier_model="provider/verifier",
+            rescue_model="provider/rescue",
+        )
+        result = run_swarm("model-routing", "ctf-misc", "ordinary misc task",
+                           "provider/default", 10, runner, config=config)
+        self.assertTrue(result.verified)
+        self.assertIn("provider/model-a", seen.get("SOLVER", []))
+        self.assertIn("provider/model-b", seen.get("SOLVER-ALT", []))
+        self.assertEqual(seen["VERIFIER"], ["provider/verifier"])
+        self.assertEqual(seen["RESCUE"], ["provider/rescue"])
 
     def test_sessions_are_stable_and_isolated(self):
         self.assertEqual(session_id("challenge-1", "solver"),
