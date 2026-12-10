@@ -299,7 +299,13 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
     if len(roles) + len(solver_roles) + 2 > cfg.max_roles:
         solver_roles = solver_roles[:max(1, cfg.max_roles - len(roles) - 2)]
     roles.extend(solver_roles)
-    solver_context = recon[-12000:]
+    shared_recon = ""
+    if blackboard is not None:
+        try:
+            shared_recon = blackboard.message_brief(challenge_id, limit=6)
+        except Exception:
+            pass
+    solver_context = (recon[-10000:] + "\\n\\n[SHARED TEAM MESSAGES]\\n" + shared_recon)[-14000:]
     with concurrent.futures.ThreadPoolExecutor(max_workers=len(solver_roles)) as pool:
         futures = [
             pool.submit(
