@@ -152,6 +152,35 @@ class PipelineQueueSafetyTests(unittest.TestCase):
         self.assertEqual(current["attempts"], 1)
         self.assertEqual(current["status"], "running")
 
+    def test_expired_running_task_lease_is_recovered_without_extra_attempt(self):
+        board = pipeline._swarm_blackboard(self.root)
+        rel = "test/1"
+        board.enqueue_task(rel, rel, {"agent": "ctf-misc"}, max_attempts=3)
+        board.claim_task("crashed-worker", lease_seconds=30, scope=rel)
+        with board._lock:
+            board._conn.execute("UPDATE swarm_tasks SET lease_until=0 WHERE task_id=?", (rel,))
+            board._conn.commit()
+        self.assertEqual(board.recover_expired_task(rel), "queued")
+        task = board.task_status(rel)
+        self.assertEqual(task["status"], "queued")
+        self.assertEqual(task["attempts"], 1)
+
+    def test_rescue_reconciles_local_running_row_after_expired_lease(self):
+        board = pipeline._swarm_blackboard(self.root)
+        rel = "test/1"
+        board.enqueue_task(rel, rel, {"agent": "ctf-misc"}, max_attempts=3)
+        board.claim_task("crashed-worker", lease_seconds=30, scope=rel)
+        with board._lock:
+            board._conn.execute("UPDATE swarm_tasks SET lease_until=0 WHERE task_id=?", (rel,))
+            board._conn.commit()
+        with pipeline.db() as con:
+            con.execute("UPDATE queue SET status='running',attempts=1 WHERE rel=?", (rel,))
+        self.assertEqual(pipeline.rescue(self.root), 1)
+        with pipeline.db() as con:
+            row = con.execute("SELECT status,attempts FROM queue WHERE rel=?", (rel,)).fetchone()
+        self.assertEqual(row["status"], "queued")
+        self.assertEqual(row["attempts"], 1)
+
     def test_stop_keeps_worker_handles_until_they_exit(self):
         import threading
         release = threading.Event()
