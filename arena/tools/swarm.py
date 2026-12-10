@@ -234,7 +234,7 @@ def ready_task_ids(graph: tuple[dict, ...], completed: set[str]) -> tuple[str, .
 
 def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
               timeout: int, runner: Runner,
-              config: SwarmConfig | None = None) -> SwarmResult:
+              config: SwarmConfig | None = None, blackboard=None) -> SwarmResult:
     """Run Recon -> parallel Solvers -> Verifier, with one bounded Rescue.
 
     runner is the existing local agent runner. A flag is returned only when
