@@ -154,7 +154,7 @@ def _safe(name, limit=60):
 
 def classify(name, text=""):
     ext = os.path.splitext(name)[1].lower()
-    blob = (name + " " + (text or "")[:4000]).lower()
+    blob = (name + " " + (text or "")[:24000]).lower()
     # Explicit target URLs are strong Web evidence, including URL-only tasks.
     if re.search(r"https?://", blob, re.I) or re.search(r"目标地址\s*[:：]", blob):
         return "ctf-web", "explicit-url"
@@ -282,27 +282,27 @@ def _routing_evidence(root, rel, max_files=24, max_bytes=24000):
                 return names, "\n".join(snippets)[:60000]
             scanned += 1
             path = os.path.join(dp, fn)
-            names.append(fn)
+            names.append(os.path.relpath(path, base).replace(os.sep, "/"))
             try:
                 size = os.path.getsize(path)
-                if size <= 0 or size > max_bytes:
+                if size <= 0:
                     continue
+                # Read a bounded prefix even when the original challenge file is large.
                 with open(path, "rb") as fh:
-                    raw = fh.read(max_bytes + 1)
-                if b"\x00" in raw[:4096]:
-                    continue
+                    raw = fh.read(max_bytes)
                 decoded = None
-                for enc in ("utf-8", "gbk"):
-                    try:
-                        decoded = raw.decode(enc)
-                        break
-                    except UnicodeDecodeError:
-                        continue
+                if b"\x00" not in raw[:4096]:
+                    for enc in ("utf-8", "gbk"):
+                        try:
+                            decoded = raw.decode(enc)
+                            break
+                        except UnicodeDecodeError:
+                            continue
                 if decoded and sum(1 for ch in decoded if ch.isprintable() or ch in "\r\n\t") / max(1, len(decoded)) > 0.88:
                     snippets.append(decoded[:8000])
                     seen += 1
                 else:
-                    # Binary challenges often embed useful printable strings.
+                    # Binary challenges can embed useful strings despite null bytes.
                     strings = re.findall(rb"[ -~]{5,}", raw)
                     if strings:
                         snippets.append(" ".join(x.decode("ascii", "ignore") for x in strings)[:8000])
