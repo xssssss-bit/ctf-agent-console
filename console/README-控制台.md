@@ -3,6 +3,13 @@
 一个跑在 **127.0.0.1** 上的单文件网页控制台，把「考核工程 UI」和「真 CTF 答题台」合在一起：
 对话直接打给现场里的 OpenCode agent，附件能上传、能送进对话，每道题能登记 flag，黑板三张表可读可写。
 
+## DACTF 蜂群指挥中心（feature/swarm-v1）
+
+- 左侧「CTF 工作台 → 蜂群指挥中心」查看 SQLite 持久化队列、排队/运行/完成/失败数量，以及 Agent 之间的 Recon / Solver / Verifier / Rescue 交接消息。
+- 支持按题目相对路径过滤消息；该页为只读监控，不会触发扫描、运行 Agent 或提交 Flag。
+- 数据库来自蜂群运行目录的 `.cf_blackboard.db`。只有在 DACTF monitor 已启动并实际派发任务后，才会出现对应队列和交接数据；空白不代表程序故障。
+- 页面 API：`GET /api/swarm/state`（可选 `?rel=题目相对路径`），以只读 SQLite 方式读取状态，不返回 `solved.flag` 字段。
+
 ## 起
 
 双击 **`启动控制台.bat`**（或 `python -X utf8 tools\webui.py --port 8899`），浏览器自动开 `http://127.0.0.1:8899/`。
