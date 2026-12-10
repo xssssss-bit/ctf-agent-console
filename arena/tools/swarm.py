@@ -326,6 +326,11 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
     solver_context = (recon[-10000:] + "\n\n[SHARED TEAM MESSAGES]\n" + shared_recon)[-14000:]
     early_verification: dict[str, tuple[bool, str]] = {}
     solver_results = []
+    reset_session = getattr(runner, "reset_session", None)
+    if callable(reset_session):
+        for solver_role in solver_roles:
+            solver_agent = role_agents.get(solver_role, agent)
+            reset_session(session_id(challenge_id, f"{solver_role}-{solver_agent}-"))
     with concurrent.futures.ThreadPoolExecutor(max_workers=len(solver_roles)) as pool:
         solver_futures = {
             pool.submit(
