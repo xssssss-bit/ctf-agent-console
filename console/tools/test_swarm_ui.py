@@ -69,6 +69,16 @@ class SwarmUiTests(unittest.TestCase):
         self.assertIn("本地已有 Flag", self.webui)
         self.assertIn("本地候选 Flag", self.webui)
 
+    def test_swarm_auto_refresh_preserves_scroll_position(self):
+        self.assertIn("const scrollY=snapY(), windowY=window.scrollY||0", self.webui)
+        self.assertIn("keepY(scrollY)", self.webui)
+
+    def test_running_challenges_can_be_renamed_without_changing_identity(self):
+        self.assertIn('u.path == "/api/pipe/rename"', self.webui)
+        self.assertIn("PIPE.rename_row", self.webui)
+        self.assertIn("function pipeRename(id, oldName)", self.webui)
+        self.assertIn("重命名", self.webui)
+
     def test_legacy_diagnostics_are_collapsed_not_deleted(self):
         self.assertIn('高级诊断 / 历史考核', self.webui)
         self.assertIn('["高级诊断 / 历史考核"]', self.webui)
