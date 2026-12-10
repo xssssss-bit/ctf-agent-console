@@ -156,7 +156,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\stop-monitor.ps1
 | `--dry-run` | 只打印派发计划，不真正跑 agent、不提交 |
 | `--no-submit` | 解题但不提交（默认） |
 | `--auto-submit` | 显式启用平台提交；仅在赛事规则允许时使用 |
-| `--max-parallel 9` | 同时解题数 |
+| `--max-parallel 9` | 同时处理的题目数 |
+| `--max-agent-parallel 9` | 全局同时运行的 Agent 进程上限，避免题目并发 × 双路求解导致 API 过载 |
 | `--max-attempts 2` | 单题最多尝试次数（决定派几次 agent） |
 | `--max-wrong 0` | 同一题被平台判错几次后停止自动重试；**默认 0 = 判错一次就停**，最省提交配额 |
 | `--model provider/model` | 解题模型，默认 `deepseek/deepseek-flash` |
