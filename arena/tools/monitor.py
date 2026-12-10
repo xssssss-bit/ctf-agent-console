@@ -946,6 +946,8 @@ def main() -> int:
 
     if opts.max_parallel < 1 or opts.max_agent_parallel < 1:
         ap.error("--max-parallel 和 --max-agent-parallel 必须大于 0")
+    if opts.timeout < 1 or opts.timeout > 3300:
+        ap.error("--timeout 必须在 1 到 3300 秒之间，以保证 SQLite 任务租约有安全余量")
     global AGENT_CALL_SEMAPHORE
     AGENT_CALL_SEMAPHORE = threading.BoundedSemaphore(opts.max_agent_parallel)
 
@@ -1059,7 +1061,7 @@ def main() -> int:
         if opts.dry_run or BLACKBOARD is None:
             return solve_one(events_id, t, tok, st, opts)
         task_id = f"{events_id}:{rel}"
-        owner = f"{os.getpid()}:{rel}"
+        owner = f"{os.getpid()}:{rel}:{time.time_ns()}"
         BLACKBOARD.enqueue_task(task_id, task_id, t, max_attempts=opts.max_attempts)
         claim = BLACKBOARD.claim_task(
             owner, lease_seconds=min(3600, max(120, opts.timeout + 300)),
