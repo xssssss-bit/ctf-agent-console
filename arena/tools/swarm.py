@@ -295,7 +295,7 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
         stop_heartbeat = threading.Event()
         if callable(started):
             try:
-                started(sid, challenge_id, role, selected_model)
+                started(sid, challenge_id, role + "/" + selected_agent, selected_model)
             except Exception:
                 pass
 
