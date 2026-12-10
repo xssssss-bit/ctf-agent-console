@@ -28,8 +28,9 @@ class SwarmUiTests(unittest.TestCase):
         self.assertIn("backdrop-filter:blur", self.ctf_ui)
 
     def test_swarm_topology_and_usage_overview_are_present(self):
-        self.assertIn("蜂群协作拓扑", self.webui)
-        self.assertIn("真实 Agent 心跳", self.webui)
+        self.assertIn("蜂群角色示意", self.webui)
+        self.assertIn("状态来自真实 Agent 记录", self.webui)
+        self.assertIn("固定角色示意", self.webui)
         self.assertIn("Agent 实时运行记录", self.webui)
         self.assertIn("agent_counts", self.webui)
         self.assertIn("swarm_agents", self.webui)
