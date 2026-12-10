@@ -21,6 +21,9 @@ class BlackboardEvidenceTests(unittest.TestCase):
                 self.assertEqual(verifier[0]["body"], "RSA modulus identified")
                 self.assertEqual(board.messages_for("event:2")[0]["sender"], "solver-b")
                 self.assertEqual(board.messages_for("event:1", recipient="solver-b"), [])
+                brief = board.message_brief("event:1", recipient="verifier")
+                self.assertIn("solver-a -> verifier", brief)
+                self.assertNotIn("\\\\n", brief)
             finally:
                 board.close()
 
