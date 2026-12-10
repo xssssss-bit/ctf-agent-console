@@ -49,5 +49,19 @@ class AgentLifecycleTests(unittest.TestCase):
             self.board.agent_finished("agent-3", "running")
 
 
+    def test_monitor_redacts_credentials_from_errors_and_model_metadata(self):
+        self.board.agent_started("agent-secret", "challenge-secret", "solver",
+                                  "provider/model api_key=topsecret")
+        self.board.agent_finished(
+            "agent-secret", "failed",
+            "request failed Authorization: Bearer abcdefghijklmnop password=hunter2"
+        )
+        row = self.board.agents_for_task("challenge-secret")[0]
+        self.assertNotIn("topsecret", row["model"])
+        self.assertNotIn("abcdefghijklmnop", row["last_error"])
+        self.assertNotIn("hunter2", row["last_error"])
+        self.assertIn("[REDACTED]", row["last_error"])
+
+
 if __name__ == "__main__":
     unittest.main()
