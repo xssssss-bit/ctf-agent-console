@@ -44,33 +44,33 @@ def safe_unpack(archive_path, destination):
         if zipfile.is_zipfile(archive_path):
             archive = zipfile.ZipFile(archive_path)
             for info in archive.infolist():
-                    name = _safe_name(info.filename)
-                    if name is None:
-                        raise ValueError("unsafe archive path")
-                    if info.is_dir():
-                        continue
-                    mode = (info.external_attr >> 16) & 0xFFFF
-                    if stat.S_ISLNK(mode):
-                        raise ValueError("symbolic links are not allowed")
-                    size = int(info.file_size)
-                    compressed = int(info.compress_size)
-                    if size > MAX_FILE_BYTES:
-                        raise ValueError("single file size limit exceeded")
-                    if size and (compressed <= 0 or size / compressed > MAX_COMPRESSION_RATIO):
-                        raise ValueError("compression ratio limit exceeded")
-                    entries.append((name, size, lambda i=info, z=archive: z.open(i, "r")))
+                name = _safe_name(info.filename)
+                if name is None:
+                    raise ValueError("unsafe archive path")
+                if info.is_dir():
+                    continue
+                mode = (info.external_attr >> 16) & 0xFFFF
+                if stat.S_ISLNK(mode):
+                    raise ValueError("symbolic links are not allowed")
+                size = int(info.file_size)
+                compressed = int(info.compress_size)
+                if size > MAX_FILE_BYTES:
+                    raise ValueError("single file size limit exceeded")
+                if size and (compressed <= 0 or size / compressed > MAX_COMPRESSION_RATIO):
+                    raise ValueError("compression ratio limit exceeded")
+                entries.append((name, size, lambda i=info, z=archive: z.open(i, "r")))
         elif tarfile.is_tarfile(archive_path):
             archive = tarfile.open(archive_path, "r:*")
             for member in archive.getmembers():
-                    if not member.isfile():
-                        continue
-                    name = _safe_name(member.name)
-                    if name is None:
-                        raise ValueError("unsafe archive path")
-                    size = int(member.size)
-                    if size > MAX_FILE_BYTES:
-                        raise ValueError("single file size limit exceeded")
-                    entries.append((name, size, lambda m=member, t=archive: t.extractfile(m)))
+                if not member.isfile():
+                    continue
+                name = _safe_name(member.name)
+                if name is None:
+                    raise ValueError("unsafe archive path")
+                size = int(member.size)
+                if size > MAX_FILE_BYTES:
+                    raise ValueError("single file size limit exceeded")
+                entries.append((name, size, lambda m=member, t=archive: t.extractfile(m)))
         else:
             return 0
 
