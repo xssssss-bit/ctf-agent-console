@@ -2,7 +2,7 @@
 """Unit tests for the DACTF coordinator; no network or model calls."""
 import unittest
 
-from swarm import run_swarm, session_id
+from swarm import run_swarm, session_id, route_experts, extract_evidence
 
 
 class SwarmTests(unittest.TestCase):
@@ -65,6 +65,51 @@ class SwarmTests(unittest.TestCase):
         self.assertTrue(result.verified)
         self.assertEqual(result.flag, "flag{candidate_b}")
         self.assertEqual(result.roles_run, ("recon", "solver", "solver-alt", "verifier", "verifier"))
+
+
+    def test_evidence_drives_cross_domain_routing(self):
+        primary, secondary, routed = route_experts(
+            "ctf-web", "题目附件包含 RSA public key.pem、ciphertext 和 private key"
+        )
+        self.assertEqual(primary, "ctf-crypto")
+        self.assertEqual(secondary, "ctf-web")
+        self.assertEqual(routed, ("ctf-crypto", "ctf-web"))
+
+    def test_evidence_parser_deduplicates_and_filters_secrets(self):
+        transcript = (
+            "EVIDENCE: file | files/key.pem | RSA public modulus is 2048 bits | 0.95\\n"
+            "EVIDENCE: file | files/key.pem | RSA public modulus is 2048 bits | 0.95\\n"
+            "EVIDENCE: secret | .env | token=abc123 | 1.0\\n"
+            "EVIDENCE: answer | stdout | flag{not-for-ledger} | 1.0"
+        )
+        evidence = extract_evidence(transcript)
+        self.assertEqual(len(evidence), 1)
+        self.assertEqual(evidence[0]["kind"], "file")
+        self.assertEqual(evidence[0]["confidence"], 0.95)
+
+    def test_alternate_route_is_verified_by_other_domain(self):
+        verifier_agents = []
+
+        def runner(agent, prompt, model, timeout, session):
+            if "[ROLE: SOLVER]" in prompt:
+                return "flag{candidate_a}", "EVIDENCE: crypto | solve.py | candidate A derived", session
+            if "[ROLE: SOLVER-ALT]" in prompt:
+                return "flag{candidate_b}", "EVIDENCE: crypto | solve_alt.py | candidate B derived", session
+            if "[ROLE: VERIFIER]" in prompt:
+                verifier_agents.append(agent)
+                if "flag{candidate_a}" in prompt:
+                    return None, "VERDICT: REJECTED\\nA not reproducible", session
+                if "flag{candidate_b}" in prompt:
+                    return None, "VERDICT: VERIFIED\\nB independently reproduced", session
+            return None, "recon report", session
+
+        result = run_swarm("challenge-cross-domain", "ctf-web",
+                           "RSA public key.pem ciphertext private key",
+                           "test/model", 30, runner)
+        self.assertTrue(result.verified)
+        self.assertEqual(result.flag, "flag{candidate_b}")
+        self.assertEqual(verifier_agents, ["ctf-web", "ctf-crypto"])
+        self.assertEqual(result.routed_agents, ("ctf-crypto", "ctf-web"))
 
 
 if __name__ == "__main__":
