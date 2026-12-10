@@ -21,6 +21,9 @@ class SwarmConfig:
     parallel_solvers: int = 3
     timeout_seconds: int = 2700
     enable_rescue: bool = True
+    solver_models: tuple[str, ...] = ()
+    verifier_model: str = ""
+    rescue_model: str = ""
 
 
 @dataclass
@@ -258,12 +261,16 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
     }
 
     def invoke(role: str, context: str = "", agent_override: str | None = None,
-               session_tag: str = ""):
+               session_tag: str = "", model_override: str | None = None):
         selected_agent = agent_override or role_agents.get(role, agent)
+        selected_model = model_override or (
+            cfg.verifier_model if role == "verifier" else
+            cfg.rescue_model if role == "rescue" else model
+        )
         sid = session_id(challenge_id, f"{role}-{selected_agent}-{session_tag}")
         try:
             flag, output, returned_session = runner(
-                selected_agent, _role_prompt(role, prompt, context), model,
+                selected_agent, _role_prompt(role, prompt, context), selected_model,
                 min(timeout, cfg.timeout_seconds), sid
             )
             return role, flag, output or "", returned_session or sid, selected_agent
@@ -294,7 +301,14 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
     roles.extend(solver_roles)
     solver_context = recon[-12000:]
     with concurrent.futures.ThreadPoolExecutor(max_workers=len(solver_roles)) as pool:
-        futures = [pool.submit(invoke, role, solver_context) for role in solver_roles]
+        futures = [
+            pool.submit(
+                invoke, role, solver_context, None, "",
+                cfg.solver_models[index % len(cfg.solver_models)]
+                if cfg.solver_models else None
+            )
+            for index, role in enumerate(solver_roles)
+        ]
         solver_results = [future.result() for future in futures]
 
     candidates: list[tuple[str, str, str]] = []
