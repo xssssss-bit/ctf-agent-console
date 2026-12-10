@@ -584,7 +584,12 @@ def _run_opencode(root, row, log_path, timeout=900, prompt_text=None, model_over
                 PIPE["procs"].pop(row["id"], None)
                 meta["ended"] = now()
                 meta["code"] = code
-    
+
+    except Exception:
+        # A failed process launch must not leave a phantom "running" expert in the UI.
+        meta["ended"] = now()
+        meta["code"] = -1
+        raise
     finally:
         slot.release()
     if code != 0:
