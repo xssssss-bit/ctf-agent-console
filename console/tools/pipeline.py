@@ -155,7 +155,7 @@ def _safe(name, limit=60):
 def classify(name, text=""):
     # The queue display name often has its extension stripped. Inspect every
     # real attachment path supplied in name, not just the display title.
-    candidates = [x for x in re.split(r"[\\s,;]+", str(name or "")) if x]
+    candidates = [x for x in re.split(r"[\s,;]+", str(name or "")) if x]
     ext_hits = []
     for candidate in candidates:
         lower = candidate.lower().replace("\\", "/")
@@ -165,7 +165,7 @@ def classify(name, text=""):
                 break
     ext = ext_hits[0][0] if ext_hits else os.path.splitext(str(name or ""))[1].lower()
     blob = (str(name or "") + " " + (text or "")[:24000]).lower()
-    if re.search(r"https?://", str(name or ""), re.I) or re.search(r"目标地址\\s*[:：]", text or ""):
+    if re.search(r"https?://", str(name or ""), re.I) or re.search(r"目标地址\s*[:：]", text or ""):
         return "ctf-web", "explicit-url"
     hit, score = "ctf-misc", 0
     for agent, words in KW:
@@ -344,6 +344,8 @@ def _classify_challenge(root, rel, name):
     route_text = clean + "\n" + " ".join(names) + "\n" + content
     agent, why = classify(name + " " + " ".join(names), route_text)
     explicit_web = bool(re.search(r"https?://", clean, re.I) or re.search(r"目标地址\s*[:：]", clean))
+    if explicit_web:
+        agent, why = "ctf-web", "explicit-target-url"
     # Only strong executable-format evidence may override semantics. Generic
     # image/archive/PDF signatures are not CTF categories and must not erase them.
     semantic_match = bool(re.search(r"kw=([1-9][0-9]*)", why))
