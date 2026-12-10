@@ -77,9 +77,9 @@ class SwarmTests(unittest.TestCase):
 
     def test_evidence_parser_deduplicates_and_filters_secrets(self):
         transcript = (
-            "EVIDENCE: file | files/key.pem | RSA public modulus is 2048 bits | 0.95\\n"
-            "EVIDENCE: file | files/key.pem | RSA public modulus is 2048 bits | 0.95\\n"
-            "EVIDENCE: secret | .env | token=abc123 | 1.0\\n"
+            "EVIDENCE: file | files/key.pem | RSA public modulus is 2048 bits | 0.95\n"
+            "EVIDENCE: file | files/key.pem | RSA public modulus is 2048 bits | 0.95\n"
+            "EVIDENCE: secret | .env | token=abc123 | 1.0\n"
             "EVIDENCE: answer | stdout | flag{not-for-ledger} | 1.0"
         )
         evidence = extract_evidence(transcript)
@@ -98,9 +98,9 @@ class SwarmTests(unittest.TestCase):
             if "[ROLE: VERIFIER]" in prompt:
                 verifier_agents.append(agent)
                 if "flag{candidate_a}" in prompt:
-                    return None, "VERDICT: REJECTED\\nA not reproducible", session
+                    return None, "VERDICT: REJECTED\nA not reproducible", session
                 if "flag{candidate_b}" in prompt:
-                    return None, "VERDICT: VERIFIED\\nB independently reproduced", session
+                    return None, "VERDICT: VERIFIED\nB independently reproduced", session
             return None, "recon report", session
 
         result = run_swarm("challenge-cross-domain", "ctf-web",
