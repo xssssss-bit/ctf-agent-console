@@ -17,7 +17,7 @@ from typing import Callable, Optional
 @dataclass(frozen=True)
 class SwarmConfig:
     """Hard limits; parallelism and role count are deliberately bounded."""
-    max_roles: int = 6
+    max_roles: int = 7
     parallel_solvers: int = 2
     timeout_seconds: int = 2700
     enable_rescue: bool = True
@@ -152,16 +152,22 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
         return SwarmResult(None, "\n\n".join(transcript), last_session,
                            False, tuple(roles), "no solver or rescue candidate")
 
+    verification = ""
+    approved = False
     candidate = candidates[0]
-    alternatives = "\n".join(candidates[1:])
-    verify_context = (
-        "请只验证以下指定候选，不要因其他候选存在而自动通过。\n"
-        "指定候选 flag: " + candidate +
-        ("\n其他独立求解路线候选（仅供交叉检查）:\n" + alternatives if alternatives else "") +
-        "\n\n求解过程与证据：\n" + solve[-16000:]
-    )
-    _, verification = call("verifier", verify_context)
-    approved = bool(re.search(r"(?im)^\s*VERDICT\s*:\s*VERIFIED\s*$", verification))
+    # Verify each independently produced candidate in order. The same verifier
+    # session accumulates its prior objections, while candidate selection remains explicit.
+    for candidate in candidates:
+        verify_context = (
+            "请只验证以下指定候选，不要因其他候选存在而自动通过。\n"
+            "指定候选 flag: " + candidate +
+            "\n\n求解过程与证据：\n" + solve[-16000:]
+        )
+        _, verification = call("verifier", verify_context)
+        approved = bool(re.search(r"(?im)^\s*VERDICT\s*:\s*VERIFIED\s*$", verification))
+        if approved:
+            return SwarmResult(candidate, "\n\n".join(transcript), last_session,
+                               True, tuple(roles), "independent verifier approved")
 
     if not approved and cfg.enable_rescue and len(roles) + 2 <= cfg.max_roles:
         rescue_flag, rescue = call("rescue", (recon + "\n" + solve + "\n" + verification)[-18000:])
