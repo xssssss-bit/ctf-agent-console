@@ -39,6 +39,7 @@ def safe_unpack(archive_path, destination):
     entries = []
     total = 0
     seen = set()
+    compressed_total = 0
     archive = None
     try:
         if zipfile.is_zipfile(archive_path):
@@ -83,6 +84,13 @@ def safe_unpack(archive_path, destination):
             total += size
             if total > MAX_TOTAL_BYTES:
                 raise ValueError("total extraction size limit exceeded")
+        if zipfile.is_zipfile(archive_path):
+            if total and (compressed_total <= 0 or total / compressed_total > MAX_COMPRESSION_RATIO):
+                raise ValueError("archive compression ratio limit exceeded")
+        else:
+            archive_bytes = max(1, os.path.getsize(archive_path))
+            if total and total / archive_bytes > MAX_COMPRESSION_RATIO:
+                raise ValueError("archive compression ratio limit exceeded")
 
         written = 0
         actual_total = 0
