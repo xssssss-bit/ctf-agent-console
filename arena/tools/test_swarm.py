@@ -44,20 +44,20 @@ class SwarmTests(unittest.TestCase):
 
     def test_heterogeneous_models_are_routed_to_roles(self):
         seen = {}
+        verifier_calls = 0
 
         def runner(agent, prompt, model, timeout, session):
+            nonlocal verifier_calls
             role = prompt.split("[ROLE: ", 1)[1].split("]", 1)[0]
             seen.setdefault(role, []).append(model)
             if role == "SOLVER":
                 return "flag{candidate}", "first route", session
             if role == "VERIFIER":
-                return None, "VERDICT: REJECTED\nneed independent proof", session
+                verifier_calls += 1
+                verdict = "REJECTED" if verifier_calls == 1 else "VERIFIED"
+                return None, f"VERDICT: {verdict}\\nindependent review", session
             if role == "RESCUE":
                 return "flag{rescued}", "new independent route", session
-            if role == "RESCUE":
-                return "flag{rescued}", "new independent route", session
-            if role == "VERIFIER":
-                return None, "VERDICT: VERIFIED\nreproduced", session
             return None, "no candidate", session
 
         config = SwarmConfig(
@@ -70,7 +70,7 @@ class SwarmTests(unittest.TestCase):
         self.assertTrue(result.verified)
         self.assertIn("provider/model-a", seen.get("SOLVER", []))
         self.assertIn("provider/model-b", seen.get("SOLVER-ALT", []))
-        self.assertEqual(seen["VERIFIER"], ["provider/verifier"])
+        self.assertEqual(seen["VERIFIER"], ["provider/verifier", "provider/verifier"])
         self.assertEqual(seen["RESCUE"], ["provider/rescue"])
 
     def test_sessions_are_stable_and_isolated(self):
