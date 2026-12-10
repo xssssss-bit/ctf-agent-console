@@ -328,6 +328,19 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
             failed_agents.append(selected_agent)
     transcript.extend(solver_outputs)
     solve = "\n\n".join(solver_outputs)
+    if blackboard is not None:
+        for role, _flag, output, _session, selected_agent in solver_results:
+            try:
+                blackboard.publish_message(challenge_id, selected_agent, output,
+                                           recipient="verifier", kind="solver-handoff")
+            except Exception:
+                pass
+    verifier_brief = ""
+    if blackboard is not None:
+        try:
+            verifier_brief = blackboard.message_brief(challenge_id, recipient="verifier", limit=12)
+        except Exception:
+            pass
     completed_nodes.update(
         "solver-" + {"solver": "a", "solver-alt": "b", "solver-tertiary": "c"}[role]
         for role in solver_roles
