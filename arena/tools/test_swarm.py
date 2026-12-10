@@ -196,7 +196,7 @@ class SwarmTests(unittest.TestCase):
         verifier_agents = []
 
         def runner(agent, prompt, model, timeout, session):
-            if "[ROLE: SOLVER]" in prompt:
+            if "[ROLE: SOLVER]" in prompt and "[ROLE: SOLVER-ALT]" not in prompt:
                 return "flag{candidate_a}", "EVIDENCE: crypto | solve.py | candidate A derived", session
             if "[ROLE: SOLVER-ALT]" in prompt:
                 return "flag{candidate_b}", "EVIDENCE: crypto | solve_alt.py | candidate B derived", session
