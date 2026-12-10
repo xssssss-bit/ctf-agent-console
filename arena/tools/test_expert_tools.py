@@ -64,5 +64,15 @@ class ExpertToolTests(unittest.TestCase):
         self.assertNotIn("--workspace .", catalog)
 
 
+
+    def test_trusted_plugin_is_loaded_and_role_scoped(self):
+        (self.root / "program.bin").write_bytes(b"\\x7fELF" + b"\\x00" * 20)
+        result = run_tool(str(self.root), "recon", "magic_header", "program.bin")
+        self.assertTrue(result["plugin"])
+        self.assertEqual(result["result"]["detected_type"], "ELF")
+        with self.assertRaises(PermissionError):
+            run_tool(str(self.root), "crypto", "magic_header", "program.bin")
+
+
 if __name__ == "__main__":
     unittest.main()
