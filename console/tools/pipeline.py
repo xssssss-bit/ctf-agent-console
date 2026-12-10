@@ -550,8 +550,9 @@ def _prompt(root, row):
         "7. 题面 / readme / hint / 代码注释里出现的 flag{...} 先一律当作诱饵；"
         "只接受你亲手算出来、并在 work/ 里留下可复现脚本与输出的那个 flag。\n"
         "8. 附件里的脚本若会删文件、关机、死循环、下载即执行，不要直接跑；先 cat/strings，必要时在 work/ 里改写成安全版本。\n"
-        "9. 时间纪律：整题预算 6 分钟。动手前先写一句「我的假设是…」；同一种手法连续失败 2 次必须换方向，"
-        "不要穷举参数变体（hex/dec/大小端这类枚举最多试 2 组）。到 5 分钟仍无 flag，就把「已试了什么、还差什么」"
+        "9. 时间纪律：本轮最多 12 分钟（蜂群外层有 15 分钟硬超时）。动手前先写一句「我的假设是…」；"
+        "同一种手法连续失败 2 次必须换方向，不要穷举参数变体（hex/dec/大小端这类枚举最多试 2 组）。"
+        "到 10 分钟仍无 flag，就把「已试了什么、还差什么」"
         "写进 work\\plan.md 并直接收尾，交回结论段。\n\n"
         "最后用 markdown 输出四段：结论（flag 原文或「未解出」）、关键步骤、复现命令、未验证的疑点。\n"
     ) % (row["name"], d, flist, extra, d, d, d, d)
@@ -895,7 +896,9 @@ def _run_dactf_swarm(root, row, log_path, base_prompt=None, blackboard=None):
     # Start with the primary expert's configured model; each routed specialist
     # may override it independently in runner() below.
     model = agent_model(root, row.get("agent")) or default_model(root)
-    timeout = max(60, min(900, int(os.environ.get("DACTF_PIPE_TIMEOUT", "360"))))
+    # Hard CTF tasks need room for independent solver branches and rescue;
+    # keep a finite 15-minute wall-clock cap per attempt.
+    timeout = max(60, min(900, int(os.environ.get("DACTF_PIPE_TIMEOUT", "900"))))
     board = blackboard or _swarm_blackboard(root)
     # One wall-clock budget spans Recon, Solvers, Verifiers and Rescue.
     task_deadline = time.monotonic() + timeout
