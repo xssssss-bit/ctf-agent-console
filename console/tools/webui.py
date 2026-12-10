@@ -2144,14 +2144,15 @@ function viewRuns(){
         const txt=g.wait?'排队中':(r.status==='running'?((g.el||0)+'s / '+(g.budget||0)+'s · '+pc+'%'+(g.over?' 超预算':' · 剩 '+(g.eta||0)+'s')):(r.status==='failed'?'失败 · '+(g.el||0)+'s':(g.el?'完成 · '+g.el+'s':'—')));
         return '<div class="pg'+cls+'"><i style="width:'+Math.max(2,pc)+'%"></i></div><div class="pgt">'+txt+'</div>';
       })()+'</td>'+
-    '<td><span class="tag '+(r.status==='flag'?'ok':r.status==='failed'?'bad':r.status==='running'?'run':'')+'">'+esc(r.status)+'</span>'+
+    '<td><span class="tag '+(r.status==='flag'?'ok':r.status==='failed'?'bad':r.status==='running'?'run':'')+'">'+(r.status==='flag'?'本地候选':r.status==='submitted'?'平台已接受':esc(r.status))+'</span>'+
       (r.suspect===2?' <span class="tag warn" title="'+esc(r.suspect_reason||'')+'">诱饵?</span>':r.suspect===1?' <span class="tag" title="'+esc(r.suspect_reason||'')+'">待确认</span>':r.suspect===3?' <span class="tag bad" title="'+esc(r.suspect_reason||'')+'">已判假</span>':'')+'</td>'+
     '<td class="mono">'+(r.flag?'<a href="javascript:void(0)" onclick="cp(\''+esc(r.flag)+'\')">'+esc(r.flag)+'</a>':'—')+
       (r.flag?' <a class="mini" href="javascript:void(0)" onclick="pipeVerdict(\''+esc(r.name)+'\',\'real\')">真</a> <a class="mini" href="javascript:void(0)" onclick="pipeVerdict(\''+esc(r.name)+'\',\'fake\')">假</a>':'')+'</td>'+
     '<td class="mono ellip" title="'+esc(r.log||'')+'">'+(r.log?'<a href="javascript:void(0)" onclick="pipeLog(\''+esc(r.log)+'\')">日志</a>':'—')+'</td>'+
   '</tr>').join('');
   return '<div class="card"><div class="hd"><h2>解题任务</h2><span class="spacer"></span>'+
-      '<span class="note">'+q.length+' 条 · 出旗 '+q.filter(r=>r.status==='flag').length+' · 失败 '+q.filter(r=>r.status==='failed').length+'</span></div>'+
+      '<span class="note">'+q.length+' 条 · 本地候选 '+q.filter(r=>r.status==='flag').length+' · 失败 '+q.filter(r=>r.status==='failed').length+'</span></div>'+
+    '<div class="bd"><div class="note">状态说明：本地候选仅表示本机发现 flag.txt 或日志候选；不等于独立验证通过，更不等于比赛平台已接受。</div></div>'+
     '<div class="bd flush" style="overflow:auto"><table><thead><tr><th>题</th><th>领域</th><th>分类</th><th>会话</th><th>开始</th><th>耗时</th><th>进度</th><th>状态</th><th>flag</th><th>日志</th></tr></thead><tbody>'+
     (rows||'<tr><td colspan="10"><div class="empty">还没有解题任务。去「流水线」投一道题。</div></td></tr>')+'</tbody></table></div></div>'+
     '<details class="demo"><summary>考核工程（演示）的真实并发证据 · '+S.runs.length+' 条</summary>'+viewRunsDemo()+'</details>';
@@ -3270,7 +3271,7 @@ function flowBodyLive(){
     '<span class="opill'+(p.running?'':' wait')+'"><span class="lv"></span>'+(p.running?'流水线运行中':'流水线已停')+'</span>'+
     '<span class="opill">队列 <b>'+all+'</b></span>'+
     '<span class="opill">运行 <b>'+(running.length)+'</b></span>'+
-    '<span class="opill">已出旗 <b>'+flagged.length+'</b></span>'+
+    '<span class="opill">本地候选 <b>'+flagged.length+'</b></span>'+
     '<span class="opill">失败 <b>'+failed.length+'</b></span>'+
     '<span class="opill">专家 <b>'+doms.length+'</b></span>'+
     '<span class="opill">黑板 <b>'+((bb.facts||0)+"/"+(bb.attempts||0)+"/"+(bb.solved||0))+'</b></span>'+
@@ -3287,7 +3288,7 @@ function flowBodyLive(){
   cols+=flCol("③ 解题中",running.length, running.length?running.map(r=>flTask(r,"run")).join(""):'<div class="fempty">空闲</div>', running.length>0);
   let gotHtml=flagged.length?flagged.map(r=>flTask(r,"f")).join(""):'<div class="fempty">还没有出旗</div>';
   if(failed.length) gotHtml+='<div class="fempty" style="margin-top:6px">失败 '+failed.length+' 条</div>'+failed.map(r=>flTask(r,"f")).join("");
-  cols+=flCol("④ 出 flag",flagged.length, gotHtml, false);
+  cols+=flCol("④ 本地候选（未代表平台接受）",flagged.length, gotHtml, false);
   cols+=flCol("⑤ 交付 / WP",done.length+'/'+flagged.length, done.length?done.map(r=>flTask(r,"d")).join(""):'<div class="fempty">还没有 writeup</div>', false);
   cols+='</div>';
 
