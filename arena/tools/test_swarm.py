@@ -209,7 +209,7 @@ class SwarmTests(unittest.TestCase):
                 return "flag{candidate}", "candidate evidence", session
             if "[ROLE: VERIFIER]" in prompt:
                 verifier_agents.append(agent)
-                return None, "VERDICT: VERIFIED\\nindependently reproduced", session
+                return None, "VERDICT: VERIFIED\nindependently reproduced", session
             return None, "recon report", session
 
         result = run_swarm("challenge-verifier", "ctf-misc", "ordinary misc puzzle",
