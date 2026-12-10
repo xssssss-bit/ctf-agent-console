@@ -295,6 +295,48 @@ class PipelineQueueSafetyTests(unittest.TestCase):
         self.assertEqual(row["agent"], "ctf-crypto")
         self.assertNotIn("magic改判", row["note"])
 
+    def test_attachment_readme_content_routes_crypto(self):
+        rel = "challenges/inbox/opaque-upload"
+        task_dir = os.path.join(self.root, *rel.split("/"))
+        files_dir = os.path.join(task_dir, "files")
+        os.makedirs(files_dir, exist_ok=True)
+        with open(os.path.join(task_dir, "题目.md"), "w", encoding="utf-8") as fh:
+            fh.write("# 题目1\\n\\n附件见压缩包。\\n")
+        with open(os.path.join(files_dir, "README.txt"), "w", encoding="utf-8") as fh:
+            fh.write("Given RSA modulus n and ciphertext c. Recover the plaintext using the private exponent.")
+        with open(os.path.join(files_dir, "payload.zip"), "wb") as fh:
+            fh.write(b"PK\\x03\\x04dummy")
+        agent, why, _names, _statement = pipeline._classify_challenge(self.root, rel, "题目1")
+        self.assertEqual(agent, "ctf-crypto")
+        self.assertIn("kw=", why)
+
+    def test_generic_image_magic_does_not_override_semantic_route(self):
+        rel = "challenges/inbox/image-crypto"
+        task_dir = os.path.join(self.root, *rel.split("/"))
+        files_dir = os.path.join(task_dir, "files")
+        os.makedirs(files_dir, exist_ok=True)
+        with open(os.path.join(task_dir, "题目.md"), "w", encoding="utf-8") as fh:
+            fh.write("# challenge\\nRSA ciphertext and modulus are provided.\\n")
+        with open(os.path.join(files_dir, "cipher.png"), "wb") as fh:
+            fh.write(b"\\x89PNG\\r\\n\\x1a\\ndummy")
+        agent, _why, _names, _statement = pipeline._classify_challenge(self.root, rel, "challenge")
+        self.assertEqual(agent, "ctf-crypto")
+
+    def test_retry_reclassification_updates_persisted_category(self):
+        rel = "challenges/inbox/reclassify-on-retry"
+        task_dir = os.path.join(self.root, *rel.split("/"))
+        os.makedirs(os.path.join(task_dir, "files"), exist_ok=True)
+        with open(os.path.join(task_dir, "题目.md"), "w", encoding="utf-8") as fh:
+            fh.write("# challenge\\n")
+        with open(os.path.join(task_dir, "files", "hint.txt"), "w", encoding="utf-8") as fh:
+            fh.write("RSA ciphertext private key modulus")
+        pipeline._register(self.root, rel, "challenge", "challenge")
+        with pipeline.db() as con:
+            row = con.execute("SELECT agent FROM queue WHERE rel=?", (rel,)).fetchone()
+        self.assertEqual(row["agent"], "ctf-crypto")
+        board = pipeline._swarm_blackboard(self.root)
+        self.assertEqual(board.task_status(rel)["status"], "queued")
+
     def test_crypto_statement_beats_image_attachment_magic(self):
         rel = "challenges/inbox/题目2"
         task_dir = os.path.join(self.root, *rel.split("/"))
