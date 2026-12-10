@@ -14,7 +14,11 @@ class PipelineQueueSafetyTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.old_db = pipeline.CTF.DB
-        pipeline.CTF.DB = os.path.join(self.tmp.name, ".console.db")
+        self.root = self.tmp.name
+        pipeline.CTF.DB = os.path.join(self.root, ".console.db")
+        os.makedirs(os.path.join(self.root, ".opencode", "agents"), exist_ok=True)
+        with open(os.path.join(self.root, ".opencode", "agents", "ctf-commander.md"), "w", encoding="utf-8") as fh:
+            fh.write("---\\nname: ctf-commander\\n---\\n")
         pipeline.PIPE.update({"threads": [], "stop": False, "slots": 3, "root": None,
                               "procs": {}, "live": {}, "meta": {}})
         with pipeline.db() as con:
@@ -25,6 +29,9 @@ class PipelineQueueSafetyTests(unittest.TestCase):
             )
 
     def tearDown(self):
+        board = pipeline._SWARM_BOARDS.pop(os.path.join(self.root, ".cf_blackboard.db"), None)
+        if board:
+            board.close()
         pipeline.CTF.DB = self.old_db
         self.tmp.cleanup()
 
@@ -66,6 +73,33 @@ class PipelineQueueSafetyTests(unittest.TestCase):
             row = con.execute("SELECT status,session FROM queue").fetchone()
         self.assertEqual(row["status"], "running")
         self.assertEqual(row["session"], "owned-session")
+
+
+    def test_explicit_target_url_routes_to_web(self):
+        agent, reason = pipeline.classify("challenge", "目标地址：https://authorized.example.test")
+        self.assertEqual(agent, "ctf-web")
+        self.assertEqual(reason, "explicit-url")
+
+    def test_url_task_stays_web_even_when_attachment_magic_looks_misc(self):
+        rel = "challenges/inbox/web-target"
+        task_dir = os.path.join(self.root, *rel.split("/"))
+        files_dir = os.path.join(task_dir, "files")
+        os.makedirs(files_dir, exist_ok=True)
+        with open(os.path.join(task_dir, "题目.md"), "w", encoding="utf-8") as fh:
+            fh.write("# Web challenge\n\n## 目标地址\nhttps://authorized.example.test\n")
+        with open(os.path.join(files_dir, "bundle.zip"), "wb") as fh:
+            fh.write(b"PK\x03\x04dummy")
+        agent = pipeline._register(self.root, rel, "web-target", "web-target")
+        self.assertEqual(agent, "ctf-web")
+        with pipeline.db() as con:
+            row = con.execute("SELECT agent,status FROM queue WHERE rel=?", (rel,)).fetchone()
+        self.assertEqual(row["agent"], "ctf-web")
+        self.assertEqual(row["status"], "queued")
+        board = pipeline._swarm_blackboard(self.root)
+        task = board.task_status(rel)
+        self.assertIsNotNone(task)
+        self.assertEqual(task["status"], "queued")
+        self.assertEqual(task["scope"], rel)
 
 
 if __name__ == "__main__":
