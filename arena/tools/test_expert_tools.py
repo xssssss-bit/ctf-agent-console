@@ -57,6 +57,12 @@ class ExpertToolTests(unittest.TestCase):
         self.assertIn("entropy", tool_catalog("crypto"))
         self.assertNotIn("elf_info", tool_catalog("web"))
 
+    def test_tool_catalog_binds_active_challenge_workspace(self):
+        catalog = tool_catalog("crypto", str(self.root))
+        self.assertIn(str(self.root), catalog)
+        self.assertIn("--tool entropy", catalog)
+        self.assertNotIn("--workspace .", catalog)
+
 
 if __name__ == "__main__":
     unittest.main()
