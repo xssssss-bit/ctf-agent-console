@@ -135,6 +135,8 @@ def route_experts(category: str, prompt: str) -> tuple[str, str, tuple[str, ...]
     tertiary = next((d for d in ranked if d not in (primary, secondary) and scores[d] >= 2), None)
     ordered = []
     for domain in (primary, secondary, tertiary):
+        if domain is None:
+            continue
         expert = _AGENT_FOR[domain]
         if expert not in ordered:
             ordered.append(expert)
