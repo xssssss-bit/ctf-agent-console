@@ -34,7 +34,7 @@ import blackboard as DACTF_BLACKBOARD
 import process_control as DACTF_PROCESS
 
 LOCK = threading.RLock()
-PIPE = {"threads": [], "stop": False, "slots": 3, "root": None, "procs": {},
+PIPE = {"threads": [], "stop": False, "generation": 0, "slots": 3, "root": None, "procs": {},
         "live": {}, "meta": {}}
 AGENTS = ["ctf-misc", "ctf-web", "ctf-crypto", "ctf-reverse", "ctf-pwn"]
 
@@ -796,6 +796,8 @@ def _run_dactf_swarm(root, row, log_path, base_prompt=None, blackboard=None):
         role_log = os.path.join(os.path.dirname(log_path),
                                 "%s-%s.log" % (re.sub(r"\W+", "_", row["name"])[:24], suffix))
         # Expert-specific model settings win over the swarm's fallback model.
+        if PIPE.get("stop"):
+            raise RuntimeError("PIPELINE_CANCELLED: stop requested; no new expert process will be launched")
         effective_model = agent_model(root, agent) or role_model or model
         code, _secs = _run_opencode(root, role_row, role_log, timeout=role_timeout,
                                     prompt_text=role_prompt, model_override=effective_model)
@@ -825,7 +827,7 @@ def run_one(root, row):
     d = CTF.safe_join(root, row["rel"])
     sess = row["session"] or ("ses_pipe_%06x" % (int(hashlib.sha1(row["rel"].encode()).hexdigest()[:8], 16) % 0xFFFFFF))
     with db_session() as c:
-        c.execute("UPDATE queue SET status='running', session=?, started=?, attempts=attempts+1 WHERE id=?",
+        c.execute("UPDATE queue SET status='running', session=?, started=? WHERE id=?",
                   (sess, now(), row["id"]))
         row = dict(c.execute("SELECT * FROM queue WHERE id=?", (row["id"],)).fetchone())
     log_path = os.path.join(root, "logs", "pipe", "%s-%s.log" % (re.sub(r"\W+", "_", row["name"])[:30], sess[-6:]))
@@ -941,7 +943,7 @@ def _claim(root):
                 c.commit()
                 return None
             cur = c.execute(
-                "UPDATE queue SET status='running', started=? "
+                "UPDATE queue SET status='running', started=?, attempts=attempts+1 "
                 "WHERE id=? AND status='queued' AND attempts<max_attempts",
                 (now(), r["id"])
             )
@@ -958,9 +960,16 @@ def _claim(root):
             c.close()
 
 
-def _worker(root):
-    while not PIPE["stop"]:
-        row = _claim(root)
+def _worker(root, generation=None):
+    generation = PIPE.get("generation", 0) if generation is None else generation
+    while not PIPE["stop"] and generation == PIPE.get("generation", 0):
+        try:
+            row = _claim(root)
+        except Exception as e:
+            PIPE.setdefault("worker_errors", []).append(
+                {"at": now(), "error": str(e)[:240], "worker": threading.current_thread().name})
+            time.sleep(1.0)
+            continue
         if not row:
             time.sleep(2.0)
             continue
@@ -983,22 +992,31 @@ def _worker(root):
             except Exception:
                 pass
             with db_session() as c:
-                c.execute("UPDATE queue SET status='failed', finished=?, note=? WHERE id=?",
-                          (now(), "异常：" + str(e)[:120], row["id"]))
+                current = c.execute("SELECT attempts,max_attempts FROM queue WHERE id=?",
+                                     (row["id"],)).fetchone()
+                if current:
+                    next_status = "queued" if current["attempts"] < current["max_attempts"] else "failed"
+                    c.execute("UPDATE queue SET status=?, finished=?, note=? WHERE id=?",
+                              (next_status, now(), "异常（可重试）：" + str(e)[:120], row["id"]))
 
 
 def start(root, slots=3):
     with LOCK:
+        PIPE["threads"] = [t for t in PIPE.get("threads", []) if t.is_alive()]
         if PIPE["threads"]:
-            return {"ok": True, "msg": "已在跑", "slots": PIPE["slots"]}
+            return {"ok": False, "msg": "上一次停止操作仍在收尾，请稍后再启动",
+                    "slots": PIPE["slots"], "active_workers": len(PIPE["threads"])}
         PIPE["stop"] = False
+        PIPE["generation"] = int(PIPE.get("generation", 0)) + 1
+        generation = PIPE["generation"]
         PIPE["slots"] = max(1, min(8, int(slots or 3)))
         PIPE["root"] = root
         ingest(root)
         for i in range(PIPE["slots"]):
-            t = threading.Thread(target=_worker, args=(root,), name="pipe-%d" % i, daemon=True)
-            t.start()
+            t = threading.Thread(target=_worker, args=(root, generation),
+                                 name="pipe-%d-g%d" % (i, generation), daemon=True)
             PIPE["threads"].append(t)
+            t.start()
         return {"ok": True, "msg": "已启动 %d 个槽位" % PIPE["slots"]}
 
 
@@ -1071,8 +1089,9 @@ def stop():
                 subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"], capture_output=True, timeout=15)
             except Exception:
                 pass
-        PIPE["threads"] = []
-    return {"ok": True, "msg": "已发停止信号"}
+        active = sum(1 for t in PIPE.get("threads", []) if t.is_alive())
+    return {"ok": True, "msg": "已发停止信号；工作线程退出后才允许重新启动",
+            "active_workers": active}
 
 
 def rename_row(root, key, new_name):
