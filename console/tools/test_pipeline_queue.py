@@ -114,6 +114,17 @@ class PipelineQueueSafetyTests(unittest.TestCase):
         self.assertEqual(board.task_status(rel)["status"], "queued")
         self.assertEqual(board.task_status(rel)["attempts"], 0)
 
+    def test_state_marks_running_queue_rows_orphaned_without_workers(self):
+        with pipeline.db() as con:
+            con.execute("UPDATE queue SET status='running',started=? WHERE rel='test/1'",
+                        (pipeline.now(),))
+        state = pipeline.state(self.root)
+        row = next(item for item in state["queue"] if item["rel"] == "test/1")
+        self.assertTrue(row["orphaned"])
+        self.assertEqual(state["counts"]["running"], 0)
+        self.assertEqual(state["counts"]["orphaned"], 1)
+        self.assertEqual(row["prog"]["orphaned"], True)
+
     def test_db_session_closes_connection(self):
         with pipeline.db_session() as con:
             con.execute("SELECT 1")
