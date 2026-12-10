@@ -357,6 +357,10 @@ def run_solver(agent: str, prompt: str, model: str, timeout: int,
     out_f = tempfile.NamedTemporaryFile(mode="w+", suffix=".json", delete=False, encoding="utf-8")
     out_f.close()
     if process_control.is_cancelled(session):
+        try:
+            os.unlink(out_f.name)
+        except OSError:
+            pass
         return None, "[CANCELLED] before process start", None
     process = None
     cancelled = False
