@@ -153,20 +153,34 @@ def _safe(name, limit=60):
 
 
 def classify(name, text=""):
-    ext = os.path.splitext(name)[1].lower()
-    blob = (name + " " + (text or "")[:24000]).lower()
-    # Explicit target URLs are strong Web evidence, including URL-only tasks.
-    if re.search(r"https?://", blob, re.I) or re.search(r"目标地址\s*[:：]", blob):
+    # The queue display name often has its extension stripped. Inspect every
+    # real attachment path supplied in name, not just the display title.
+    candidates = [x for x in re.split(r"[\\s,;]+", str(name or "")) if x]
+    ext_hits = []
+    for candidate in candidates:
+        lower = candidate.lower().replace("\\\\", "/")
+        for suffix, category in sorted(EXT_MAP.items(), key=lambda item: -len(item[0])):
+            if lower.endswith(suffix):
+                ext_hits.append((suffix, category))
+                break
+    ext = ext_hits[0][0] if ext_hits else os.path.splitext(str(name or ""))[1].lower()
+    blob = (str(name or "") + " " + (text or "")[:24000]).lower()
+    if re.search(r"https?://", blob, re.I) or re.search(r"目标地址\\s*[:：]", blob):
         return "ctf-web", "explicit-url"
     hit, score = "ctf-misc", 0
     for agent, words in KW:
-        s = sum(1 for w in words if w.lower() in blob)
-        if s > score:
-            hit, score = agent, s
+        count = sum(1 for w in words if w.lower() in blob)
+        if count > score:
+            hit, score = agent, count
+    # Specialist extensions are useful when attachments have no readable text.
+    # Generic image/archive/pcap formats intentionally remain misc.
+    specialist = sorted({category for _suffix, category in ext_hits if category != "ctf-misc"})
+    if score == 0 and len(specialist) == 1:
+        hit = specialist[0]
+        return hit, "filetype=" + ",".join(suffix for suffix, category in ext_hits if category == hit)
     if hit == "ctf-misc" and ext in EXT_MAP:
         hit = EXT_MAP[ext]
     return hit, (f"kw={score} ext={ext or '-'}")
-
 
 def _unpack(path, dest):
     """Bounded safe extraction; rejected archives return zero files."""
