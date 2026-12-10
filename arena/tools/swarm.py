@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
 """DACTF: bounded, evidence-first multi-role CTF swarm.
 
-The coordinator separates reconnaissance, solving and verification.
-Each challenge/role has its own persistent OpenCode session; different challenges
-never share conversational state. The platform submitter remains outside this
-module and is called only after the coordinator returns a verified candidate.
+Per challenge: reconnaissance, two parallel independent solve paths, verification,
+and at most one rescue path. Every challenge/role gets its own persistent session.
+This module never submits to a competition platform.
 """
 from __future__ import annotations
 
+import concurrent.futures
 import hashlib
 import re
 from dataclasses import dataclass
@@ -16,8 +16,9 @@ from typing import Callable, Optional
 
 @dataclass(frozen=True)
 class SwarmConfig:
-    """Hard limits for one challenge; no unbounded agent spawning."""
-    max_roles: int = 5
+    """Hard limits; parallelism and role count are deliberately bounded."""
+    max_roles: int = 6
+    parallel_solvers: int = 2
     timeout_seconds: int = 2700
     enable_rescue: bool = True
 
@@ -57,14 +58,21 @@ def _role_prompt(role: str, base_prompt: str, context: str = "") -> str:
         )
     elif role == "solver":
         instruction = (
-            "你的角色是 SOLVER。根据题面和侦察报告执行最有希望的解题路径；"
+            "你的角色是 SOLVER-A。按最直接、证据优先的路径求解；"
             "每个关键结论给出可复现命令/脚本/文件证据。只有真正推导出的答案才输出 "
             "FLAG: flag{...}；否则交付具体 HANDOFF。"
         )
+    elif role == "solver-alt":
+        instruction = (
+            "你的角色是 SOLVER-B（独立路线）。不要照抄 SOLVER-A 的思路；"
+            "从不同假设、算法、协议层或文件结构切入，主动寻找反例并验证。"
+            "每个关键结论给出可复现证据；不得猜测或编造 flag。"
+            "若找到答案，输出 FLAG: flag{...}；否则交付具体 HANDOFF。"
+        )
     elif role == "verifier":
         instruction = (
-            "你的角色是独立 VERIFIER。不要重复求解者的结论；审查其推导、脚本、"
-            "产物和 flag 来源，尝试独立复现关键步骤。只有证据足以支持答案且格式正确时，"
+            "你的角色是独立 VERIFIER。不要重复求解者的结论；审查推导、脚本、"
+            "产物和 flag 来源，尝试独立复现关键步骤。只有证据足以支持指定候选答案时，"
             "第一行输出 VERDICT: VERIFIED；否则输出 VERDICT: REJECTED，列出缺失证据。"
             "不得仅因求解者声称成功就通过。"
         )
@@ -81,46 +89,81 @@ def _role_prompt(role: str, base_prompt: str, context: str = "") -> str:
 def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
               timeout: int, runner: Runner,
               config: SwarmConfig | None = None) -> SwarmResult:
-    """Run Recon -> Solver -> independent Verifier, with one bounded Rescue.
+    """Run Recon -> parallel Solvers -> Verifier, with one bounded Rescue.
 
-    runner must be the existing local agent runner. This function never submits
-    to a platform. A flag is returned only when the verifier explicitly approves.
+    runner is the existing local agent runner. A flag is returned only when
+    the verifier explicitly approves it. The function never submits anything.
     """
     cfg = config or SwarmConfig(timeout_seconds=timeout)
-    if cfg.max_roles < 3:
-        raise ValueError("max_roles must allow recon, solver and verifier")
+    if cfg.max_roles < 4:
+        raise ValueError("max_roles must allow recon, two solvers and verifier")
+    if cfg.parallel_solvers < 1:
+        raise ValueError("parallel_solvers must be at least 1")
+
     roles: list[str] = []
     transcript: list[str] = []
     last_session: Optional[str] = None
 
-    def call(role: str, context: str = "") -> tuple[Optional[str], str]:
-        nonlocal last_session
-        roles.append(role)
+    def invoke(role: str, context: str = ""):
         sid = session_id(challenge_id, role)
         flag, output, returned_session = runner(
             agent, _role_prompt(role, prompt, context), model,
             min(timeout, cfg.timeout_seconds), sid
         )
-        last_session = returned_session or sid
+        return role, flag, output, returned_session or sid
+
+    def call(role: str, context: str = ""):
+        nonlocal last_session
+        if len(roles) >= cfg.max_roles:
+            return None, "ROLE_BUDGET_EXHAUSTED"
+        roles.append(role)
+        _, flag, output, last_session = invoke(role, context)
         transcript.append(f"===== {role.upper()} =====\n{output}")
         return flag, output
 
     _, recon = call("recon")
-    candidate, solve = call("solver", recon[-12000:])
-    if not candidate:
-        if cfg.enable_rescue and len(roles) + 2 <= cfg.max_roles:
-            rescue_flag, rescue = call("rescue", (recon + "\n" + solve)[-16000:])
-            candidate = rescue_flag
-            solve = rescue
-        if not candidate:
-            return SwarmResult(None, "\n\n".join(transcript), last_session,
-                               False, tuple(roles), "solver/rescue produced no flag")
+    solver_roles = ["solver", "solver-alt"][:cfg.parallel_solvers]
+    # Reserve two role slots for a possible rescue and its verifier.
+    if len(roles) + len(solver_roles) + 1 > cfg.max_roles:
+        solver_roles = solver_roles[:max(1, cfg.max_roles - len(roles) - 1)]
+    roles.extend(solver_roles)
+    solver_context = recon[-12000:]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(solver_roles)) as pool:
+        futures = [pool.submit(invoke, role, solver_context) for role in solver_roles]
+        solver_results = [future.result() for future in futures]
 
+    candidates: list[str] = []
+    solver_outputs: list[str] = []
+    for role, flag, output, session in solver_results:
+        last_session = session
+        solver_outputs.append(f"===== {role.upper()} =====\n{output}")
+        if flag and flag not in candidates:
+            candidates.append(flag)
+    transcript.extend(solver_outputs)
+    solve = "\n\n".join(solver_outputs)
+
+    if not candidates and cfg.enable_rescue and len(roles) + 2 <= cfg.max_roles:
+        rescue_flag, rescue = call("rescue", (recon + "\n" + solve)[-16000:])
+        if rescue_flag:
+            candidates.append(rescue)
+            candidates[-1] = rescue_flag
+            solve = rescue
+
+    if not candidates:
+        return SwarmResult(None, "\n\n".join(transcript), last_session,
+                           False, tuple(roles), "no solver or rescue candidate")
+
+    candidate = candidates[0]
+    alternatives = "\n".join(candidates[1:])
     verify_context = (
-        "候选 flag: " + candidate + "\n\n求解过程与证据：\n" + solve[-16000:]
+        "请只验证以下指定候选，不要因其他候选存在而自动通过。\n"
+        "指定候选 flag: " + candidate +
+        ("\n其他独立求解路线候选（仅供交叉检查）:\n" + alternatives if alternatives else "") +
+        "\n\n求解过程与证据：\n" + solve[-16000:]
     )
     _, verification = call("verifier", verify_context)
     approved = bool(re.search(r"(?im)^\s*VERDICT\s*:\s*VERIFIED\s*$", verification))
+
     if not approved and cfg.enable_rescue and len(roles) + 2 <= cfg.max_roles:
         rescue_flag, rescue = call("rescue", (recon + "\n" + solve + "\n" + verification)[-18000:])
         if rescue_flag:
