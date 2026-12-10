@@ -655,7 +655,8 @@ def solve_one(events_id: str, task: dict, tok: str, st: dict, opts) -> dict:
     swarm_result = swarm_mod.run_swarm(
         f"{events_id}:{rel}", agent, prompt, opts.model, opts.timeout, run_swarm_solver
     )
-    flag, tail, session = swarm_result.flag, swarm_result.transcript, swarm_result.session
+    flag = swarm_mod.verified_submission_candidate(swarm_result)
+    tail, session = swarm_result.transcript, swarm_result.session
     log(f"[{rel}] 蜂群路由：{' -> '.join(swarm_result.routed_agents) or agent}；角色：{', '.join(swarm_result.roles_run)}；证据：{len(swarm_result.evidence)} 条")
     entry["attempts"] = int(entry.get("attempts", 0)) + 1
     entry["session"] = session
