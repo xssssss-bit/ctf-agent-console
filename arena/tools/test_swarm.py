@@ -344,5 +344,36 @@ class SwarmTests(unittest.TestCase):
 
 
 
+
+    def test_verified_candidate_cancels_sibling_solver_early(self):
+        import threading
+        cancelled = threading.Event()
+        cancel_calls = []
+
+        def runner(agent, prompt, model, timeout, session):
+            role = prompt.split("[ROLE: ", 1)[1].split("]", 1)[0]
+            if role == "SOLVER":
+                return "flag{fast_verified}", "independent evidence from route A", session
+            if role == "SOLVER-ALT":
+                cancelled.wait(3)
+                return None, "sibling stopped", session
+            if role == "VERIFIER":
+                return None, "VERDICT: VERIFIED\\nindependent reproduction passed", session
+            return None, "recon complete", session
+
+        def cancel_session(session):
+            cancel_calls.append(session)
+            cancelled.set()
+            return True
+
+        runner.cancel_session = cancel_session
+        result = run_swarm("early-stop-test", "ctf-misc", "ordinary misc task",
+                           "test/model", 10, runner)
+        self.assertTrue(result.verified)
+        self.assertIn("sibling solvers stopped", result.reason)
+        self.assertTrue(cancel_calls)
+        self.assertTrue(cancelled.is_set())
+
+
 if __name__ == "__main__":
     unittest.main()
