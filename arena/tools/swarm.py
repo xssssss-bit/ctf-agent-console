@@ -290,7 +290,9 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
         for role in solver_roles
     )
 
+    rescue_attempted = False
     if not candidates and cfg.enable_rescue and len(roles) + 2 <= cfg.max_roles:
+        rescue_attempted = True
         if "rescue" not in ready_task_ids(dag, completed_nodes):
             completed_nodes.update(node["id"] for node in dag
                                    if node["id"].startswith("verifier-") and node["id"] not in completed_nodes)
@@ -340,7 +342,8 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
                                extract_evidence("\n".join(transcript)), routed_agents,
                                tuple(failed_agents), dag)
 
-    if not approved and cfg.enable_rescue and len(roles) + 2 <= cfg.max_roles:
+    if not approved and not rescue_attempted and cfg.enable_rescue and len(roles) + 2 <= cfg.max_roles:
+        rescue_attempted = True
         completed_nodes.update(node["id"] for node in dag
                                if node["id"].startswith("verifier-") and node["id"] not in completed_nodes)
         if "rescue" not in ready_task_ids(dag, completed_nodes):
