@@ -56,19 +56,22 @@ def _role_prompt(role: str, base_prompt: str, context: str = "") -> str:
         instruction = (
             "你的角色是 RECON。只做题目结构识别、附件清点、关键线索提取和可验证假设排序；"
             "优先使用静态/只读分析，不要猜 flag。输出 RECON_REPORT，包含证据路径、"
-            "已确认事实、候选方向、风险/缺失信息。"
+            "已确认事实、候选方向、风险/缺失信息。可复核事实请另按 "
+            "EVIDENCE: 类型 | 文件路径或命令 | 可复核事实 | 置信度(0-1) 输出。"
         )
     elif role == "solver":
         instruction = (
             "你的角色是 SOLVER-A。按最直接、证据优先的路径求解；"
-            "每个关键结论给出可复现命令/脚本/文件证据。只有真正推导出的答案才输出 "
-            "FLAG: flag{...}；否则交付具体 HANDOFF。"
+            "每个关键结论给出可复现命令/脚本/文件证据；可复核事实按 "
+            "EVIDENCE: 类型 | 文件路径或命令 | 可复核事实 | 置信度(0-1) 输出。"
+            "只有真正推导出的答案才输出 FLAG: flag{...}；否则交付具体 HANDOFF。"
         )
     elif role == "solver-alt":
         instruction = (
             "你的角色是 SOLVER-B（独立路线）。不要照抄 SOLVER-A 的思路；"
             "从不同假设、算法、协议层或文件结构切入，主动寻找反例并验证。"
-            "每个关键结论给出可复现证据；不得猜测或编造 flag。"
+            "每个关键结论给出可复现证据；可复核事实按 "
+            "EVIDENCE: 类型 | 文件路径或命令 | 可复核事实 | 置信度(0-1) 输出。不得猜测或编造 flag。"
             "若找到答案，输出 FLAG: flag{...}；否则交付具体 HANDOFF。"
         )
     elif role == "verifier":
@@ -171,21 +174,21 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
         "rescue": primary_agent if primary_agent != secondary_agent else agent,
     }
 
-    def invoke(role: str, context: str = ""):
+    def invoke(role: str, context: str = "", agent_override: str | None = None):
         sid = session_id(challenge_id, role)
-        selected_agent = role_agents.get(role, agent)
+        selected_agent = agent_override or role_agents.get(role, agent)
         flag, output, returned_session = runner(
             selected_agent, _role_prompt(role, prompt, context), model,
             min(timeout, cfg.timeout_seconds), sid
         )
         return role, flag, output, returned_session or sid, selected_agent
 
-    def call(role: str, context: str = ""):
+    def call(role: str, context: str = "", agent_override: str | None = None):
         nonlocal last_session
         if len(roles) >= cfg.max_roles:
             return None, "ROLE_BUDGET_EXHAUSTED"
         roles.append(role)
-        _, flag, output, last_session, selected_agent = invoke(role, context)
+        _, flag, output, last_session, selected_agent = invoke(role, context, agent_override)
         transcript.append(f"===== {role.upper()} [{selected_agent}] =====\n{output}")
         return flag, output
 
@@ -200,20 +203,20 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
         futures = [pool.submit(invoke, role, solver_context) for role in solver_roles]
         solver_results = [future.result() for future in futures]
 
-    candidates: list[str] = []
+    candidates: list[tuple[str, str]] = []
     solver_outputs: list[str] = []
     for role, flag, output, session, selected_agent in solver_results:
         last_session = session
         solver_outputs.append(f"===== {role.upper()} [{selected_agent}] =====\n{output}")
-        if flag and flag not in candidates:
-            candidates.append(flag)
+        if flag and all(existing != flag for existing, _ in candidates):
+            candidates.append((flag, selected_agent))
     transcript.extend(solver_outputs)
     solve = "\n\n".join(solver_outputs)
 
     if not candidates and cfg.enable_rescue and len(roles) + 2 <= cfg.max_roles:
         rescue_flag, rescue = call("rescue", (recon + "\n" + solve)[-16000:])
         if rescue_flag:
-            candidates.append(rescue_flag)
+            candidates.append((rescue_flag, role_agents["rescue"]))
             solve = rescue
 
     if not candidates:
@@ -222,16 +225,18 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
 
     verification = ""
     approved = False
-    candidate = candidates[0]
-    # Verify each independently produced candidate in order. The same verifier
-    # session accumulates its prior objections, while candidate selection remains explicit.
-    for candidate in candidates:
+    candidate = candidates[0][0]
+    # Verify each candidate with the other domain expert whenever a cross-domain route exists.
+    for candidate, source_agent in candidates:
+        verifier_agent = secondary_agent if source_agent == primary_agent else primary_agent
+        if primary_agent == secondary_agent:
+            verifier_agent = primary_agent
         verify_context = (
             "请只验证以下指定候选，不要因其他候选存在而自动通过。\n"
             "指定候选 flag: " + candidate +
             "\n\n求解过程与证据：\n" + solve[-16000:]
         )
-        _, verification = call("verifier", verify_context)
+        _, verification = call("verifier", verify_context, verifier_agent)
         approved = bool(re.search(r"(?im)^\s*VERDICT\s*:\s*VERIFIED\s*$", verification))
         if approved:
             return SwarmResult(candidate, "\n\n".join(transcript), last_session,
@@ -242,10 +247,14 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
         rescue_flag, rescue = call("rescue", (recon + "\n" + solve + "\n" + verification)[-18000:])
         if rescue_flag:
             candidate = rescue_flag
+            rescue_agent = role_agents["rescue"]
+            verifier_agent = secondary_agent if rescue_agent == primary_agent else primary_agent
+            if primary_agent == secondary_agent:
+                verifier_agent = primary_agent
             _, verification = call("verifier", (
                 "请独立复核新的候选 flag: " + candidate +
                 "\n\n新求解证据：\n" + rescue[-16000:]
-            ))
+            ), verifier_agent)
             approved = bool(re.search(r"(?im)^\s*VERDICT\s*:\s*VERIFIED\s*$", verification))
 
     return SwarmResult(
