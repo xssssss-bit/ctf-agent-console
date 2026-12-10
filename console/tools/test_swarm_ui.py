@@ -37,6 +37,14 @@ class SwarmUiTests(unittest.TestCase):
         self.assertIn('href="#/usage"', self.webui)
         self.assertIn("swarmTopologyCss", self.webui)
 
+    def test_workflow_renders_task_scoped_interactive_dag(self):
+        self.assertIn("蜂群任务 DAG", self.webui)
+        self.assertIn("flow-dag-lane", self.webui)
+        self.assertIn("flowAgentDetail", self.webui)
+        self.assertIn("rescue-verifier", self.webui)
+        self.assertIn("点击节点查看详情", self.webui)
+        self.assertIn("未出现的节点表示尚无对应运行记录", self.webui)
+
     def test_workflow_shows_live_agent_heartbeat_and_failure_state(self):
         self.assertIn('jget("/api/swarm/state")', self.webui)
         self.assertIn("Agent 实时运行态", self.webui)
