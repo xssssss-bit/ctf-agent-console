@@ -68,10 +68,15 @@ def register(registry):
         for key in range(256):
             decoded = bytes(b ^ key for b in raw[:4096])
             printable = sum(32 <= b < 127 or b in (9, 10, 13) for b in decoded) / max(1, len(decoded))
+            preview = decoded[:100].decode("utf-8", errors="replace")
+            lower = preview.lower()
+            marker_hits = sum(token in lower for token in ("flag{", "ctf", " the ", " and ", "this", "http", "password"))
+            score = printable + min(marker_hits, 4) * 0.08
             if printable >= 0.82:
                 results.append({"key_hex": f"{key:02x}", "printable_ratio": round(printable, 3),
-                                "preview": decoded[:100].decode("utf-8", errors="replace")})
-        results.sort(key=lambda x: x["printable_ratio"], reverse=True)
+                                "language_marker_hits": marker_hits, "rank_score": round(score, 3),
+                                "preview": preview})
+        results.sort(key=lambda x: (x["rank_score"], x["printable_ratio"]), reverse=True)
         return {"top_candidates": results[:12], "sampled_bytes": min(len(raw), 4096)}
 
     def pwn_elf_hardening(path, query="", **_kwargs):
