@@ -91,14 +91,15 @@ class SwarmTests(unittest.TestCase):
         verifier_prompts = []
 
         def runner(agent, prompt, model, timeout, session):
-            if "[ROLE: RECON]" in prompt:
+            role = prompt.split("[ROLE: ", 1)[1].split("]", 1)[0]
+            if role == "RECON":
                 return None, "recon discovered a local RSA key", session
-            if "[ROLE: SOLVER]" in prompt:
+            if role.startswith("SOLVER"):
                 self.assertIn("recon discovered a local RSA key", prompt)
                 return "flag{handoff}", "solver reproduced the key relation", session
-            if "[ROLE: VERIFIER]" in prompt:
+            if role == "VERIFIER":
                 verifier_prompts.append(prompt)
-                return None, "VERDICT: VERIFIED\nindependent reproduction", session
+                return None, "VERDICT: VERIFIED", session
             return None, "no candidate", session
 
         result = run_swarm("event:handoff-test", "ctf-crypto", "RSA challenge",
