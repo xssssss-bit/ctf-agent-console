@@ -2884,7 +2884,8 @@ function pipeUpload(list, name, folderMode){
   const box=document.getElementById('pname');
   const given=(name||(box&&box.value)||'').trim();
   const fd=new FormData();
-  if(given) fd.append('name', given);\n  if(folderMode) fd.append('folder','1');
+  if(given) fd.append('name', given);
+  if(folderMode) fd.append('folder','1');
   const sp=document.getElementById('psplit');
   fd.append('split', (sp&&sp.checked)?'1':'0');
   const hb=document.getElementById('phint'), ub=document.getElementById('purl');
@@ -2906,7 +2907,9 @@ function pipeUpload(list, name, folderMode){
 }
 function pipeDrop(e){
   e.preventDefault(); document.getElementById('pdrop').classList.remove('hot');
-  pipeUpload(e.dataTransfer.files);
+  const fs=e.dataTransfer.files;
+  const folderMode=!!(fs&&fs.length&&fs[0].webkitRelativePath);
+  pipeUpload(fs,'',folderMode);
 }
 function pipePath(){ const p=prompt('投递一个已有目录或文件（会复制进 inbox）：',''); if(!p) return;
   fetch('/api/pipe/enqueue',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:p})})
