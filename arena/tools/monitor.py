@@ -578,6 +578,7 @@ def clean_task_products(cdir: str) -> tuple[int, int]:
 
 def solve_one(events_id: str, task: dict, tok: str, st: dict, opts) -> dict:
     rel = str(task.get("relevancyId"))
+    bb_rel = f"{events_id}:{rel}"  # blackboard keys are competition-scoped
     entry = st["tasks"].setdefault(rel, {})
     cat = str(task.get("classifyName", "")).strip().lower()
     agent = AGENT_OF.get(cat)
@@ -611,7 +612,7 @@ def solve_one(events_id: str, task: dict, tok: str, st: dict, opts) -> dict:
                          updated=time.strftime("%F %T"))
             log(f"[{rel}] 提交成功 ✅（快筛直通）{msg}")
             if BLACKBOARD:
-                BLACKBOARD.mark_solved(rel, flag, "pretest")
+                BLACKBOARD.mark_solved(bb_rel, flag, "pretest")
         else:
             entry.update(status="failed", wrong=int(entry.get("wrong", 0)) + 1,
                          error=msg, updated=time.strftime("%F %T"))
@@ -652,7 +653,7 @@ def solve_one(events_id: str, task: dict, tok: str, st: dict, opts) -> dict:
     brief = None
     if BLACKBOARD:
         try:
-            brief = BLACKBOARD.brief_for(rel, cat)
+            brief = BLACKBOARD.brief_for(bb_rel, cat)
         except Exception as e:
             log(f"[{rel}] 黑板读取失败（忽略）：{e}")
     hints = list(pre.get("hints") or [])
@@ -686,7 +687,7 @@ def solve_one(events_id: str, task: dict, tok: str, st: dict, opts) -> dict:
         for failed_agent in swarm_result.failed_agents:
             try:
                 BLACKBOARD.record_attempt(
-                    rel, f"FAILED_ROUTE: {failed_agent}",
+                    bb_rel, f"FAILED_ROUTE: {failed_agent}",
                     "本轮未产出独立验证通过的候选；后续重试会优先避开该专家路线",
                     failed_agent
                 )
@@ -696,7 +697,7 @@ def solve_one(events_id: str, task: dict, tok: str, st: dict, opts) -> dict:
         for evidence in swarm_result.evidence:
             try:
                 BLACKBOARD.add_evidence(
-                    rel, evidence.get("kind", ""), evidence.get("source", ""),
+                    bb_rel, evidence.get("kind", ""), evidence.get("source", ""),
                     evidence.get("summary", ""), evidence.get("confidence", 0.5), agent
                 )
             except Exception as e:
@@ -709,7 +710,7 @@ def solve_one(events_id: str, task: dict, tok: str, st: dict, opts) -> dict:
         if BLACKBOARD:
             try:
                 BLACKBOARD.record_attempt(
-                    rel,
+                    bb_rel,
                     f"第 {entry['attempts']} 轮：按 {cat} 常规路径求解，未产出 flag",
                     (tail or "no flag")[-500:],
                     agent)
@@ -722,7 +723,7 @@ def solve_one(events_id: str, task: dict, tok: str, st: dict, opts) -> dict:
     log(f"[{rel}] 得到 flag：{flag}")
     if BLACKBOARD:
         try:
-            BLACKBOARD.record_attempt(rel, "蜂群产出候选并通过独立验证", "VERIFIED；等待平台接受", agent)
+            BLACKBOARD.record_attempt(bb_rel, "蜂群产出候选并通过独立验证", "VERIFIED；等待平台接受", agent)
             # SHARE 行不只在 stdout 里。实测 agent 会把结论写进它自己产出的
             # writeup.md / HANDOFF.md —— 那是它的「交付物」，stdout 只是一段
             # 摘要。只扫 stdout 的 tail 会漏掉全部 SHARE（本轮 08 就是这样：
@@ -741,7 +742,7 @@ def solve_one(events_id: str, task: dict, tok: str, st: dict, opts) -> dict:
     if ok:
         entry.update(status="solved", submitted=True, submit_msg=msg, updated=time.strftime("%F %T"))
         if BLACKBOARD:
-            BLACKBOARD.mark_solved(rel, flag, agent)
+            BLACKBOARD.mark_solved(bb_rel, flag, agent)
         log(f"[{rel}] 提交成功 ✅ {msg}")
         if opts.visualize:
             try:
