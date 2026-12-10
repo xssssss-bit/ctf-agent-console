@@ -378,14 +378,19 @@ def run_solver(agent: str, prompt: str, model: str, timeout: int,
             process_key = session or f"pid:{process.pid}"
             process_control.register(process_key, process)
             deadline = time.monotonic() + max(1, timeout)
-            while process.poll() is None:
+            while True:
                 if process_control.is_cancelled(process_key):
                     cancelled = True
                     break
-                if time.monotonic() >= deadline:
-                    timed_out = True
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    timed_out = process.poll() is None
                     break
-                time.sleep(0.15)
+                try:
+                    process.wait(timeout=min(0.5, remaining))
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
             if process_control.is_cancelled(process_key):
                 cancelled = True
             if cancelled or timed_out:
