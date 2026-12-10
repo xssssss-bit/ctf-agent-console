@@ -72,8 +72,10 @@ SUSPECT_RE = re.compile(r"(flag\{[^}]{1,200}\})", re.I)
 EXT_MAP = {
     ".php": "ctf-web", ".jsp": "ctf-web", ".asp": "ctf-web", ".aspx": "ctf-web",
     ".apk": "ctf-reverse", ".jar": "ctf-reverse", ".dex": "ctf-reverse",
+    ".class": "ctf-reverse", ".wasm": "ctf-reverse",
     ".pyc": "ctf-reverse", ".exe": "ctf-reverse", ".dll": "ctf-reverse",
     ".sage": "ctf-crypto", ".sage.py": "ctf-crypto",
+    ".pem": "ctf-crypto", ".key": "ctf-crypto", ".enc": "ctf-crypto",
     ".pcap": "ctf-misc", ".pcapng": "ctf-misc",
     ".png": "ctf-misc", ".jpg": "ctf-misc", ".jpeg": "ctf-misc", ".bmp": "ctf-misc",
     ".gif": "ctf-misc", ".wav": "ctf-misc", ".mp3": "ctf-misc", ".flac": "ctf-misc",
@@ -165,7 +167,7 @@ def classify(name, text=""):
                 break
     ext = ext_hits[0][0] if ext_hits else os.path.splitext(str(name or ""))[1].lower()
     blob = (str(name or "") + " " + (text or "")[:24000]).lower()
-    if re.search(r"https?://", str(name or ""), re.I) or re.search(r"目标地址\s*[:：]", text or ""):
+    if re.search(r"https?://", str(name or ""), re.I):
         return "ctf-web", "explicit-url"
     hit, score = "ctf-misc", 0
     for agent, words in KW:
