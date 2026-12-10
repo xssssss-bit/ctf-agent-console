@@ -382,6 +382,18 @@ class PipelineQueueSafetyTests(unittest.TestCase):
         self.assertEqual(agent, "ctf-crypto")
         self.assertIn("README.txt", names)
 
+    def test_binary_attachment_strings_are_used_for_routing(self):
+        rel = "challenges/inbox/binary-crypto"
+        task_dir = os.path.join(self.root, *rel.split("/"))
+        files_dir = os.path.join(task_dir, "files")
+        os.makedirs(files_dir, exist_ok=True)
+        with open(os.path.join(task_dir, "题目.md"), "w", encoding="utf-8") as fh:
+            fh.write("# challenge\\n附件见文件。")
+        with open(os.path.join(files_dir, "payload.bin"), "wb") as fh:
+            fh.write(b"\\x00\\x01\\x02" + b"RSA modulus ciphertext private exponent" + b"\\x00" * 50000)
+        agent, _why, _names, _statement = pipeline._classify_challenge(self.root, rel, "challenge")
+        self.assertEqual(agent, "ctf-crypto")
+
     def test_generic_image_magic_does_not_override_semantic_route(self):
         rel = "challenges/inbox/image-crypto"
         task_dir = os.path.join(self.root, *rel.split("/"))
