@@ -1037,17 +1037,44 @@ def main() -> int:
             return False
         return True
 
+    def run_claimed_task(t: dict):
+        """Use the durable SQLite queue as the cross-process dispatch gate."""
+        rel = str(t.get("relevancyId"))
+        if opts.dry_run or BLACKBOARD is None:
+            return solve_one(events_id, t, tok, st, opts)
+        task_id = f"{events_id}:{rel}"
+        owner = f"{os.getpid()}:{rel}"
+        BLACKBOARD.enqueue_task(task_id, task_id, t, max_attempts=opts.max_attempts)
+        claim = BLACKBOARD.claim_task(
+            owner, lease_seconds=min(3600, max(120, opts.timeout + 300)),
+            scope=task_id
+        )
+        if claim is None:
+            log(f"[{rel}] durable queue 未取得租约，跳过重复派发")
+            return {"status": "queue-busy"}
+        try:
+            result = solve_one(events_id, t, tok, st, opts)
+            status = (result or {}).get("status")
+            if status in ("failed", "waiting-pod"):
+                BLACKBOARD.fail_task(task_id, owner, str((result or {}).get("error", status)),
+                                     retry_delay=max(0, min(300, opts.interval)))
+            else:
+                BLACKBOARD.complete_task(task_id, owner)
+            return result
+        except Exception as exc:
+            BLACKBOARD.fail_task(task_id, owner, f"{type(exc).__name__}: {exc}")
+            raise
+
     def dispatch(t: dict) -> bool:
         """派发一道题；题目与角色会话隔离，同类别可并行。"""
         rel = str(t.get("relevancyId"))
-        cat = str(t.get("classifyName") or "").lower()
         # 演练不能留痕。dry-run 也走这条路径，早先无条件写 running 导致
         # 演练一遍之后 state 里 13 条全是 running，下次启动报「回收孤儿」，
         # 而回收会把它们改成 failed、白吃一次 attempts 配额。
         if not opts.dry_run:
             st["tasks"].setdefault(rel, {})["status"] = "running"
             save_state(st)
-        running[rel] = pool.submit(solve_one, events_id, t, tok, st, opts)
+        running[rel] = pool.submit(run_claimed_task, t)
         return True
 
     def all_settled() -> bool:
