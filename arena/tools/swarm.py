@@ -17,8 +17,8 @@ from typing import Callable, Optional
 @dataclass(frozen=True)
 class SwarmConfig:
     """Hard limits; parallelism and role count are deliberately bounded."""
-    max_roles: int = 7
-    parallel_solvers: int = 2
+    max_roles: int = 9
+    parallel_solvers: int = 3
     timeout_seconds: int = 2700
     enable_rescue: bool = True
 
@@ -75,6 +75,13 @@ def _role_prompt(role: str, base_prompt: str, context: str = "") -> str:
             "每个关键结论给出可复现证据；可复核事实按 "
             "EVIDENCE: 类型 | 文件路径或命令 | 可复核事实 | 置信度(0-1) 输出。不得猜测或编造 flag。"
             "若找到答案，输出 FLAG: flag{...}；否则交付具体 HANDOFF。"
+        )
+    elif role == "solver-tertiary":
+        instruction = (
+            "你的角色是 SOLVER-C（第三条独立路线）。优先选择与 A/B 不同的技术假设或专家视角；"
+            "先检查前两路已证伪的边界，不重复其命令和推理。"
+            "输出可复现证据；可复核事实按 EVIDENCE: 类型 | 文件路径或命令 | 可复核事实 | 置信度(0-1) 输出。"
+            "只有真正推导出的答案才输出 FLAG: flag{...}；否则交付具体 HANDOFF。"
         )
     elif role == "verifier":
         instruction = (
@@ -163,15 +170,15 @@ def extract_evidence(transcript: str) -> tuple[dict, ...]:
 
 def build_task_graph(parallel_solvers: int = 2) -> tuple[dict, ...]:
     """Return the challenge DAG; rescue is gated behind completed verifier branches."""
-    count = max(1, min(2, int(parallel_solvers)))
+    count = max(1, min(3, int(parallel_solvers)))
     nodes = [{"id": "recon", "role": "recon", "depends_on": []}]
     verifier_ids = []
     for index in range(count):
-        suffix = "a" if index == 0 else "b"
+        suffix = ("a", "b", "c")[index]
         solver_id = "solver-" + suffix
         verifier_id = "verifier-" + suffix
-        nodes.append({"id": solver_id, "role": "solver" if index == 0 else "solver-alt",
-                      "depends_on": ["recon"]})
+        role = ("solver", "solver-alt", "solver-tertiary")[index]
+        nodes.append({"id": solver_id, "role": role, "depends_on": ["recon"]})
         nodes.append({"id": verifier_id, "role": "verifier", "depends_on": [solver_id]})
         verifier_ids.append(verifier_id)
     nodes.append({"id": "rescue", "role": "rescue", "depends_on": verifier_ids})
