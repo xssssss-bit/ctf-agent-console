@@ -437,7 +437,7 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
                     return SwarmResult(flag, "\n\n".join(early_transcript), last_session,
                                        True, tuple(roles),
                                        "independent verifier approved; sibling solvers stopped",
-                                       extract_evidence("\\n".join(transcript)), routed_agents,
+                                       extract_evidence("\n".join(transcript)), routed_agents,
                                        tuple(failed_agents), dag)
 
     finally:
