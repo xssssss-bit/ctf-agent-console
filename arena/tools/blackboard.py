@@ -93,6 +93,19 @@ CREATE TABLE IF NOT EXISTS swarm_messages (
     created REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_swarm_messages_rel_id ON swarm_messages(rel, id);
+
+CREATE TABLE IF NOT EXISTS swarm_agents (
+    agent_id TEXT PRIMARY KEY,
+    task_id TEXT NOT NULL,
+    role TEXT NOT NULL,
+    model TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL,
+    started_at REAL NOT NULL,
+    heartbeat_at REAL NOT NULL,
+    finished_at REAL,
+    last_error TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_swarm_agents_task ON swarm_agents(task_id, heartbeat_at);
 """
 
 # 同类题之间共享的事实最多注入这么多条，防止 prompt 无限膨胀
@@ -337,6 +350,53 @@ class Blackboard:
                 (str(task_id),)).fetchone()
         return dict(row) if row else None
 
+
+    # ---------- live agent lifecycle / heartbeat ----------
+
+    def agent_started(self, agent_id: str, task_id: str, role: str, model: str = "") -> None:
+        now = time.time()
+        with self._lock:
+            self._conn.execute(
+                "INSERT OR REPLACE INTO swarm_agents"
+                "(agent_id,task_id,role,model,status,started_at,heartbeat_at,finished_at,last_error) "
+                "VALUES(?,?,?,?, 'running',?,?,NULL,'')",
+                (str(agent_id), str(task_id), str(role), str(model or "")[:160], now, now))
+            self._conn.commit()
+
+    def agent_heartbeat(self, agent_id: str) -> bool:
+        with self._lock:
+            cur = self._conn.execute(
+                "UPDATE swarm_agents SET heartbeat_at=? WHERE agent_id=? AND status='running'",
+                (time.time(), str(agent_id)))
+            self._conn.commit()
+            return cur.rowcount == 1
+
+    def agent_finished(self, agent_id: str, status: str = "succeeded", error: str = "") -> bool:
+        allowed = {"succeeded", "failed", "cancelled"}
+        if status not in allowed:
+            raise ValueError("invalid terminal agent status")
+        with self._lock:
+            cur = self._conn.execute(
+                "UPDATE swarm_agents SET status=?,heartbeat_at=?,finished_at=?,last_error=? "
+                "WHERE agent_id=? AND status='running'",
+                (status, time.time(), time.time(), str(error or "")[:600], str(agent_id)))
+            self._conn.commit()
+            return cur.rowcount == 1
+
+    def agents_for_task(self, task_id: str, stale_after: int = 30) -> list[dict]:
+        now = time.time()
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT agent_id,task_id,role,model,status,started_at,heartbeat_at,"
+                "finished_at,last_error FROM swarm_agents WHERE task_id=? "
+                "ORDER BY started_at,agent_id", (str(task_id),)).fetchall()
+        result = []
+        for row in rows:
+            item = dict(row)
+            if item["status"] == "running" and now - item["heartbeat_at"] > max(5, int(stale_after)):
+                item["status"] = "stale"
+            result.append(item)
+        return result
 
     # ---------- phase-synchronized agent message bus ----------
 
