@@ -663,7 +663,7 @@ def solve_one(events_id: str, task: dict, tok: str, st: dict, opts) -> dict:
     )
     swarm_result = swarm_mod.run_swarm(
         f"{events_id}:{rel}", agent, prompt, opts.model, opts.timeout,
-        run_swarm_solver, config=swarm_config
+        run_swarm_solver, config=swarm_config, blackboard=BLACKBOARD
     )
     flag = swarm_mod.verified_submission_candidate(swarm_result)
     tail, session = swarm_result.transcript, swarm_result.session
