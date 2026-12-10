@@ -31,6 +31,8 @@ class SwarmResult:
     verified: bool
     roles_run: tuple[str, ...]
     reason: str = ""
+    evidence: tuple[dict, ...] = ()
+    routed_agents: tuple[str, ...] = ()
 
 
 Runner = Callable[[str, str, str, int, Optional[str]], tuple[Optional[str], str, Optional[str]]]
@@ -86,6 +88,64 @@ def _role_prompt(role: str, base_prompt: str, context: str = "") -> str:
     )
 
 
+_DOMAIN_KEYWORDS = {
+    "web": ("http", "https", "html", "javascript", "php", "sql", "cookie", "jwt", "api", "xss", "ssti", "ssrf", "graphql", "nginx", "flask", "源码"),
+    "crypto": ("rsa", "aes", "ecc", "elliptic", "cipher", "ciphertext", "private key", "public key", "pem", "openssl", "lattice", "密文", "模数", "公钥", "私钥"),
+    "pwn": ("checksec", "buffer overflow", "stack", "heap", "libc", "rop", "format string", "canary", "elf", "栈溢出", "堆", "沙箱"),
+    "reverse": ("apk", "dex", "jadx", "smali", ".so", "disassembly", "ghidra", "ida", "反编译", "汇编", "字节码"),
+    "misc": ("pcap", "wireshark", "stego", "steganography", "forensics", "png", "jpg", "jpeg", "wav", "mp3", "metadata", "memory dump", "压缩包", "隐写", "流量包"),
+}
+_AGENT_FOR = {name: "ctf-" + name for name in _DOMAIN_KEYWORDS}
+
+
+def route_experts(category: str, prompt: str) -> tuple[str, str, tuple[str, ...]]:
+    """Evidence-driven cross-domain routing; keep declared category as fallback."""
+    text = (prompt or "").lower()
+    scores = {domain: sum(1 for word in words if word.lower() in text)
+              for domain, words in _DOMAIN_KEYWORDS.items()}
+    base = (category or "").lower().replace("ctf-", "").strip()
+    if base not in _AGENT_FOR:
+        base = "misc"
+    ranked = sorted(scores, key=lambda d: (scores[d], d == base), reverse=True)
+    strongest = ranked[0]
+    primary = strongest if strongest != base and scores[strongest] >= 2 else base
+    secondary = next((d for d in ranked if d != primary and scores[d] >= 2), base)
+    if secondary == primary:
+        secondary = base if base != primary else primary
+    ordered = []
+    for domain in (primary, secondary):
+        expert = _AGENT_FOR[domain]
+        if expert not in ordered:
+            ordered.append(expert)
+    return _AGENT_FOR[primary], _AGENT_FOR[secondary], tuple(ordered)
+
+
+_EVIDENCE_RE = re.compile(
+    r"(?im)^\\s*EVIDENCE\\s*:\\s*([^|\\n]{1,40})\\s*\\|\\s*"
+    r"([^|\\n]{1,240})\\s*\\|\\s*([^|\\n]{1,600})"
+    r"(?:\\s*\\|\\s*(0(?:\\.\\d+)?|1(?:\\.0+)?))?\\s*$"
+)
+
+
+def extract_evidence(transcript: str) -> tuple[dict, ...]:
+    """Parse source-linked evidence; never persist flag-shaped values or credentials."""
+    found = []
+    seen = set()
+    for match in _EVIDENCE_RE.finditer(transcript or ""):
+        kind, source, summary, confidence = match.groups()
+        value = " ".join((summary or "").split())
+        if re.search(r"(?i)flag\\s*\\{", value) or re.search(r"(?i)(bearer\\s+|token\\s*[:=])", value):
+            continue
+        key = (kind.strip().lower(), source.strip(), value)
+        if key in seen:
+            continue
+        seen.add(key)
+        found.append({"kind": kind.strip()[:40], "source": source.strip()[:240],
+                      "summary": value[:600],
+                      "confidence": float(confidence) if confidence else 0.5})
+    return tuple(found[:40])
+
+
 def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
               timeout: int, runner: Runner,
               config: SwarmConfig | None = None) -> SwarmResult:
@@ -104,21 +164,29 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
     transcript: list[str] = []
     last_session: Optional[str] = None
 
+    primary_agent, secondary_agent, routed_agents = route_experts(agent, prompt)
+    role_agents = {
+        "recon": primary_agent, "solver": primary_agent,
+        "solver-alt": secondary_agent, "verifier": secondary_agent,
+        "rescue": primary_agent if primary_agent != secondary_agent else agent,
+    }
+
     def invoke(role: str, context: str = ""):
         sid = session_id(challenge_id, role)
+        selected_agent = role_agents.get(role, agent)
         flag, output, returned_session = runner(
-            agent, _role_prompt(role, prompt, context), model,
+            selected_agent, _role_prompt(role, prompt, context), model,
             min(timeout, cfg.timeout_seconds), sid
         )
-        return role, flag, output, returned_session or sid
+        return role, flag, output, returned_session or sid, selected_agent
 
     def call(role: str, context: str = ""):
         nonlocal last_session
         if len(roles) >= cfg.max_roles:
             return None, "ROLE_BUDGET_EXHAUSTED"
         roles.append(role)
-        _, flag, output, last_session = invoke(role, context)
-        transcript.append(f"===== {role.upper()} =====\n{output}")
+        _, flag, output, last_session, selected_agent = invoke(role, context)
+        transcript.append(f"===== {role.upper()} [{selected_agent}] =====\n{output}")
         return flag, output
 
     _, recon = call("recon")
@@ -134,9 +202,9 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
 
     candidates: list[str] = []
     solver_outputs: list[str] = []
-    for role, flag, output, session in solver_results:
+    for role, flag, output, session, selected_agent in solver_results:
         last_session = session
-        solver_outputs.append(f"===== {role.upper()} =====\n{output}")
+        solver_outputs.append(f"===== {role.upper()} [{selected_agent}] =====\n{output}")
         if flag and flag not in candidates:
             candidates.append(flag)
     transcript.extend(solver_outputs)
@@ -167,7 +235,8 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
         approved = bool(re.search(r"(?im)^\s*VERDICT\s*:\s*VERIFIED\s*$", verification))
         if approved:
             return SwarmResult(candidate, "\n\n".join(transcript), last_session,
-                               True, tuple(roles), "independent verifier approved")
+                               True, tuple(roles), "independent verifier approved",
+                               extract_evidence("\n".join(transcript)), routed_agents)
 
     if not approved and cfg.enable_rescue and len(roles) + 2 <= cfg.max_roles:
         rescue_flag, rescue = call("rescue", (recon + "\n" + solve + "\n" + verification)[-18000:])
@@ -185,5 +254,7 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
         last_session,
         approved,
         tuple(roles),
-        "independent verifier approved" if approved else "verification did not explicitly pass"
+        "independent verifier approved" if approved else "verification did not explicitly pass",
+        extract_evidence("\n".join(transcript)),
+        routed_agents
     )
