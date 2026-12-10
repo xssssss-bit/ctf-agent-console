@@ -27,4 +27,4 @@ jobs:
         run: python -m unittest test_archive_safety -v
       - name: Run console queue and UI regression tests
         working-directory: console/tools
-        run: python -m unittest test_archive_safety test_pipeline_queue test_swarm_ui -v
+        run: python -m unittest test_archive_safety test_pipeline_queue test_usage test_swarm_ui -v
