@@ -1088,6 +1088,7 @@ def _claim(root):
 
 def _worker(root, generation=None):
     generation = PIPE.get("generation", 0) if generation is None else generation
+    idle_ticks = 0
     while not PIPE["stop"] and generation == PIPE.get("generation", 0):
         try:
             row = _claim(root)
@@ -1097,8 +1098,15 @@ def _worker(root, generation=None):
             time.sleep(1.0)
             continue
         if not row:
+            idle_ticks += 1
+            if idle_ticks % 5 == 0:
+                try:
+                    rescue(root)
+                except Exception:
+                    pass
             time.sleep(2.0)
             continue
+        idle_ticks = 0
         owner = "pipeline-%s" % os.getpid()
         board = None
         try:
