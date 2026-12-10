@@ -26,6 +26,26 @@ class SwarmTests(unittest.TestCase):
         self.assertEqual(len(started), 2)
         self.assertEqual(set(started), {"SOLVER", "SOLVER-ALT"})
 
+    def test_verifier_uses_reserved_runner_when_available(self):
+        calls = {"solver": 0, "verifier": 0}
+
+        def runner(agent, prompt, model, timeout, session):
+            role = prompt.split("[ROLE: ", 1)[1].split("]", 1)[0]
+            if role.startswith("SOLVER"):
+                calls["solver"] += 1
+                return "flag{reserved}", "solver evidence", session
+            return None, "recon", session
+
+        def verifier_runner(agent, prompt, model, timeout, session):
+            calls["verifier"] += 1
+            return None, "VERDICT: VERIFIED\\nindependent reproduction", session
+
+        runner.verifier_runner = verifier_runner
+        result = run_swarm("reserved-verifier", "ctf-misc", "ordinary misc task",
+                           "test/model", 10, runner)
+        self.assertTrue(result.verified)
+        self.assertGreaterEqual(calls["verifier"], 1)
+
     def test_one_solver_exception_does_not_cancel_other_branch(self):
         def runner(agent, prompt, model, timeout, session):
             if "[ROLE: SOLVER]" in prompt:
