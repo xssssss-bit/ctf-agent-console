@@ -289,6 +289,11 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
         return flag, output
 
     _, recon = call("recon")
+    if blackboard is not None:
+        try:
+            blackboard.publish_message(challenge_id, "recon", recon, kind="recon")
+        except Exception:
+            pass
     solver_count = adaptive_solver_count(prompt, cfg.parallel_solvers)
     dag = build_task_graph(solver_count)
     completed_nodes = {"recon"}
