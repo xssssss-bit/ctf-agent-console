@@ -2,7 +2,7 @@
 """Unit tests for the DACTF coordinator; no network or model calls."""
 import unittest
 
-from swarm import run_swarm, session_id, route_experts, extract_evidence, build_task_graph, ready_task_ids, adaptive_solver_count
+from swarm import run_swarm, session_id, route_experts, extract_evidence, build_task_graph, ready_task_ids, pretest_candidate_hint, adaptive_solver_count
 
 
 class SwarmTests(unittest.TestCase):
@@ -216,6 +216,16 @@ class SwarmTests(unittest.TestCase):
                            "test/model", 30, runner)
         self.assertTrue(result.verified)
         self.assertEqual(verifier_agents, ["ctf-verifier"])
+
+
+
+    def test_pretest_candidate_is_only_an_untrusted_hint(self):
+        hint = pretest_candidate_hint("flag{candidate}")
+        self.assertIn("未经独立验证", hint)
+        self.assertIn("禁止直接提交", hint)
+        self.assertIn("flag{candidate}", hint)
+        self.assertIsNone(pretest_candidate_hint(None))
+        self.assertIsNone(pretest_candidate_hint(""))
 
 
 
