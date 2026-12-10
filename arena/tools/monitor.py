@@ -592,36 +592,18 @@ def solve_one(events_id: str, task: dict, tok: str, st: dict, opts) -> dict:
                  status="running", updated=time.strftime("%F %T"))
     save_state(st)
 
-    # ---- 第一道闸门：快筛已命中 flag，不派 agent ----
-    #
-    # pretest 是纯脚本，已经把这个题所有机械可读的位置（文件名、成员名、
-    # 明文常量、单层编码）扫过了。它命中就说明答案摆在明面上，
-    # 再起一个模型会话是纯浪费 —— 省下的冷启动时间直接换成首杀优势。
+    # 快筛只提供候选线索，绝不绕过蜂群独立验证或直接提交。
     pre = PRETEST_CACHE.get(rel) or {}
-    if pre.get("flag"):
-        flag = pre["flag"]
-        entry.update(status="running", flag=flag, source="pretest",
-                     updated=time.strftime("%F %T"))
-        save_state(st)
-        log(f"[{rel}] 快筛直接命中：{flag}")
-        if opts.dry_run or opts.no_submit:
-            entry.update(status="solved-local", updated=time.strftime("%F %T"))
-            save_state(st)
-            return entry
-        ok, msg = submit(events_id, rel, flag, tok)
-        if ok:
-            entry.update(status="solved", submitted=True, submit_msg=msg,
-                         updated=time.strftime("%F %T"))
-            log(f"[{rel}] 提交成功 ✅（快筛直通）{msg}")
-            if BLACKBOARD:
-                BLACKBOARD.mark_solved(bb_rel, flag, "pretest")
-        else:
-            entry.update(status="failed", wrong=int(entry.get("wrong", 0)) + 1,
-                         error=msg, updated=time.strftime("%F %T"))
-            log(f"[{rel}] 快筛命中但平台判错 ❌ {msg}；交回 worker 复核")
-            pre["flag"] = None          # 下一轮不再直通，让 agent 复核
-        save_state(st)
-        return entry
+    pretest_candidate = pre.get("flag")
+    hints = list(pre.get("hints") or [])
+    if pretest_candidate:
+        hints.append(
+            "快筛候选（未经独立验证，禁止直接提交）："
+            + str(pretest_candidate)
+            + "。请独立复现其来源；若证据不足，明确拒绝该候选。"
+        )
+        # 消费本轮快筛命中，防止后续轮次继续走捷径。
+        pre["flag"] = None
 
     # 演练不许向平台要资源。pod_address 不是只读：它先 GET instanceEntry，
 # 拿不到就 POST /container 真起一个靶机容器 —— 演练一遍会在服务器上留下
@@ -658,7 +640,6 @@ def solve_one(events_id: str, task: dict, tok: str, st: dict, opts) -> dict:
             brief = BLACKBOARD.brief_for(bb_rel, cat)
         except Exception as e:
             log(f"[{rel}] 黑板读取失败（忽略）：{e}")
-    hints = list(pre.get("hints") or [])
     # 主控开局给的初判方向，接在黑板简报后面
     tp = TRIAGE_PLAN.get(rel) or {}
     if tp.get("first_move"):
