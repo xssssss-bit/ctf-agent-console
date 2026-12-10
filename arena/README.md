@@ -315,10 +315,10 @@ python tools/monitor.py --interval 60 --max-parallel 3 --max-agent-parallel 6 --
 从 `arena` 目录、在题目工作区内调用：
 
 ```powershell
-python tools/expert_tools.py --workspace "D:\\ctf-challenges\\ai-events-123\\01-example" --role recon --tool list_files
-python tools/expert_tools.py --workspace "D:\\ctf-challenges\\ai-events-123\\01-example" --role crypto --tool entropy --path files/challenge.bin
-python tools/expert_tools.py --workspace "D:\\ctf-challenges\\ai-events-123\\01-example" --role reverse --tool elf_info --path files/challenge.elf
-python tools/expert_tools.py --workspace "D:\\ctf-challenges\\ai-events-123\\01-example" --role misc --tool archive_list --path files/challenge.zip
+python tools/sandbox.py --workspace "D:\\ctf-challenges\\ai-events-123\\01-example" --role recon --tool list_files
+python tools/sandbox.py --workspace "D:\\ctf-challenges\\ai-events-123\\01-example" --role crypto --tool entropy --path files/challenge.bin
+python tools/sandbox.py --workspace "D:\\ctf-challenges\\ai-events-123\\01-example" --role reverse --tool elf_info --path files/challenge.elf
+python tools/sandbox.py --workspace "D:\\ctf-challenges\\ai-events-123\\01-example" --role misc --tool archive_list --path files/challenge.zip
 ```
 
 工具结果为 JSON。工具目录由 `swarm.py` 按实际派发的专家注入 Prompt；调用前还会在工具端再次校验角色白名单。
@@ -330,3 +330,22 @@ python tools/expert_tools.py --workspace "D:\\ctf-challenges\\ai-events-123\\01-
 - 不执行题目二进制，不运行任意命令，不解压或写入附件。
 - 单文件读取上限 16 MiB；目录结果和输出条数有上限。
 - 这是应用层只读工具权限，不等同于 OS/Docker 沙箱。Agent 的 Shell 仍需后续接入进程级隔离；没有真正沙箱时不得把它描述为主机级安全边界。
+
+
+### Docker 工具沙箱与进程级停止
+
+专家工具调用入口改为 `tools/sandbox.py`，不会再建议 Agent 直接在宿主机执行 `expert_tools.py`：
+
+```powershell
+# 首次使用前准备 Docker Desktop，并拉取基础镜像
+docker pull python:3.12-slim
+
+# 只读、禁网地执行专家工具（示例）
+python tools/sandbox.py --workspace "D:\\ctf-challenges\\event-123\\01-example" --role crypto --tool entropy --path files/challenge.bin
+```
+
+容器策略：`--network none`、根文件系统只读、题目目录与工具代码只读挂载、移除 Linux capabilities、`no-new-privileges`、PID/内存/CPU 限额、非 root 用户和受限临时目录。Docker 不存在或启动失败时返回错误，不会回退到宿主机执行。
+
+蜂群现在支持候选答案到达后立即调用独立 Verifier；Verifier 明确返回 `VERDICT: VERIFIED` 时，调度器会请求取消同题其他 Solver，并通过进程注册表终止对应 OpenCode 进程树。普通测试 Runner 不提供取消钩子时，保持原有等待行为。
+
+**隔离范围说明：** 当前 Docker 沙箱覆盖注册的只读专家工具，不代表整个 OpenCode Agent 已在容器内运行。Agent 的主 Shell 尚未整体迁入 Docker；比赛平台访问与提交仍不由此沙箱处理。后续需要将完整 Agent 运行器容器化，才可称为全 Agent OS 级隔离。
