@@ -613,7 +613,7 @@ async function swarmLoad(){
     '<div class="card"><div class="hd"><h2>Agent 协作消息</h2><span class="spacer"></span><span class="note">'+msgs.length+' 条最近消息</span></div><div class="bd" style="max-height:650px;overflow:auto">'+messageRows+'</div></div></div>'+
     '<div class="note" style="margin-top:10px">数据库：'+esc(d.db_path||'未定位')+' · '+(d.db_exists?'已连接':'尚未生成')+' · 累计消息 '+Number(d.message_count||0)+'</div>';
 }
-Object.assign(ROUTES,{swarm:["蜂群指挥中心","/users",viewSwarm]});
+Object.assign(ROUTES,{swarm:["蜂群指挥中心","/swarm",viewSwarm]});
 let _swarmTimer=null;
 const _swarmRoute=route;
 route=function(){
