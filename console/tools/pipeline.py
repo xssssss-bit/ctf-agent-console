@@ -154,7 +154,7 @@ def _safe(name, limit=60):
     return (s[:limit] or "item").rstrip()
 
 
-def classify(name, text=""):
+def classify(name, text="", allow_text_url=True):
     # The queue display name often has its extension stripped. Inspect every
     # real attachment path supplied in name, not just the display title.
     candidates = [x for x in re.split(r"[\s,;]+", str(name or "")) if x]
@@ -167,7 +167,8 @@ def classify(name, text=""):
                 break
     ext = ext_hits[0][0] if ext_hits else os.path.splitext(str(name or ""))[1].lower()
     blob = (str(name or "") + " " + (text or "")[:24000]).lower()
-    if re.search(r"https?://", str(name or ""), re.I):
+    if re.search(r"https?://", str(name or ""), re.I) or (
+            allow_text_url and re.search(r"https?://", text or "", re.I)):
         return "ctf-web", "explicit-url"
     hit, score = "ctf-misc", 0
     for agent, words in KW:
@@ -344,7 +345,7 @@ def _classify_challenge(root, rel, name):
                         if not line.strip().startswith(("附件:", "附件：", "上传:", "上传：", "题名:", "题名：", "投递的题目", "按地址建的题")))
     names, content = _routing_evidence(root, rel)
     route_text = clean + "\n" + " ".join(names) + "\n" + content
-    agent, why = classify(name + " " + " ".join(names), route_text)
+    agent, why = classify(name + " " + " ".join(names), route_text, allow_text_url=False)
     explicit_web = bool(re.search(r"https?://", clean, re.I) or re.search(r"目标地址\s*[:：]", clean))
     if explicit_web:
         agent, why = "ctf-web", "explicit-target-url"
