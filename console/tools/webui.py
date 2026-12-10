@@ -1799,7 +1799,7 @@ function cp(v){
   else fallback();
 }
 const esc=s=>String(s==null?"":s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
-const NAV=[["flow","工作流","M4 4h6v6H4zM14 14h6v6h-6zM10 7h5M12.5 7v10M4 10.5v6.5h6"],["dashboard","概览","M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"],
+const NAV=[["flow","工作流","M4 4h6v6H4zM14 14h6v6h-6zM10 7h5M12.5 7v10M4 10.5v6.5h6"],["dashboard","概览","M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"],["swarm","蜂群指挥中心","M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8m7.2 7.2 2.8 2.8m0-12.8-2.8 2.8m-7.2 7.2-2.8 2.8"],
 ["experts","专家","M12 3l8 4v5c0 5-3.4 7.6-8 9-4.6-1.4-8-4-8-9V7z"],["pipe","流水线","M3 5h18l-7 8v6l-4 2v-8z"],
 ["roles","角色","M17 20v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M21 20v-1a4 4 0 0 0-3-3.9"],
 ["runs","任务","M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"],
