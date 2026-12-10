@@ -326,6 +326,54 @@ class Blackboard:
                 (str(task_id),)).fetchone()
         return dict(row) if row else None
 
+
+    # ---------- phase-synchronized agent message bus ----------
+
+    def publish_message(self, rel: str, sender: str, body: str,
+                        recipient: str = "*", kind: str = "update") -> bool:
+        """Persist a task-scoped handoff; reject flags, credentials and empty payloads."""
+        rel = str(rel or "").strip()
+        sender = str(sender or "").strip()[:80]
+        recipient = str(recipient or "*").strip()[:80]
+        kind = str(kind or "update").strip()[:40]
+        body = str(body or "").strip()
+        if not rel or not sender or not body:
+            return False
+        if re.search(r"(?i)(flag\\s*\\{|bearer\\s+|(?:token|api[_-]?key|password|passwd|secret)\\s*[:=])", body):
+            return False
+        body = body[:12000]
+        with self._lock:
+            self._conn.execute(
+                "INSERT INTO swarm_messages(rel,sender,recipient,kind,body,created) VALUES(?,?,?,?,?,?)",
+                (rel, sender, recipient, kind, body, time.time()))
+            self._conn.commit()
+        return True
+
+    def messages_for(self, rel: str, recipient: str | None = None,
+                     after_id: int = 0, limit: int = 30) -> list[dict]:
+        """Read only messages for this challenge and the requested recipient/broadcast."""
+        cap = max(1, min(100, int(limit)))
+        with self._lock:
+            if recipient:
+                rows = self._conn.execute(
+                    "SELECT id,sender,recipient,kind,body,created FROM swarm_messages "
+                    "WHERE rel=? AND id>? AND recipient IN ('*',?) ORDER BY id LIMIT ?",
+                    (str(rel), int(after_id), str(recipient), cap)).fetchall()
+            else:
+                rows = self._conn.execute(
+                    "SELECT id,sender,recipient,kind,body,created FROM swarm_messages "
+                    "WHERE rel=? AND id>? ORDER BY id LIMIT ?",
+                    (str(rel), int(after_id), cap)).fetchall()
+        return [dict(row) for row in rows]
+
+    def message_brief(self, rel: str, recipient: str | None = None,
+                      limit: int = 12) -> str:
+        rows = self.messages_for(rel, recipient=recipient, limit=limit)
+        return "\\n".join(
+            f"[{row['kind']} | {row['sender']} -> {row['recipient']}] {row['body'][:1800]}"
+            for row in rows
+        )
+
     # ---------- 简报 ----------
 
     def brief_for(self, rel: str, category: str, exclude_flags_of: set[str] | None = None) -> str:
