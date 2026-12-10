@@ -924,6 +924,8 @@ def delete_row(root, key, purge=False, keep_files=False):
             row = c.execute("SELECT * FROM queue WHERE id=?", (int(key),)).fetchone()
         if not row:
             return {"ok": False, "msg": "找不到这条队列记录"}
+        if row["status"] == "running":
+            return {"ok": False, "msg": "这道题仍在执行，请先停止并确认 Agent 进程结束后再删除"}
         name = row["name"]
         rel = row["rel"]
         c.execute("DELETE FROM queue WHERE id=?", (row["id"],))
