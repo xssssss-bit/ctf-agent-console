@@ -159,7 +159,7 @@ class Blackboard:
         if not kind or not source or not summary:
             return False
         sensitive_text = " ".join((kind, source, summary))
-        if re.search(r"(?i)(flag\\s*\\{|bearer\\s+|(?:token|api[_-]?key|password|passwd|secret)\\s*[:=])", sensitive_text):
+        if re.search(r"(?i)(flag\s*\{|bearer\s+|(?:token|api[_-]?key|password|passwd|secret)\s*[:=])", sensitive_text):
             return False
         try:
             confidence = max(0.0, min(1.0, float(confidence)))
