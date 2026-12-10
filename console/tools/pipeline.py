@@ -1140,9 +1140,9 @@ def upload_folder_batch(root, files, hint="", url=""):
     """按浏览器目录相对路径批量导入：优先把同一父目录下的子目录识别为独立题目。"""
     normalized = []
     for field, data, filename in files:
-        raw = str(filename or "").replace("\\\\", "/")
+        raw = str(filename or "").replace("\\", "/")
         parts = [x for x in raw.split("/") if x not in ("", ".")]
-        if not parts or any(x == ".." or ":" in x or "\\x00" in x for x in parts):
+        if not parts or any(x == ".." or ":" in x or chr(0) in x for x in parts):
             return {"ok": False, "msg": "文件夹中存在不安全的路径"}
         normalized.append((field, data, parts))
     if not normalized:
@@ -1272,9 +1272,9 @@ def upload(root, name, files, hint="", url=""):
     os.makedirs(fdir, exist_ok=True)
     saved = []
     for _field, data, filename in files:
-        raw_name = str(filename or "upload.bin").replace("\\\\", "/")
+        raw_name = str(filename or "upload.bin").replace("\\", "/")
         parts = [x for x in raw_name.split("/") if x not in ("", ".")]
-        if not parts or any(x == ".." or ":" in x or "\\x00" in x for x in parts):
+        if not parts or any(x == ".." or ":" in x or chr(0) in x for x in parts):
             return {"ok": False, "msg": "附件路径不安全"}
         safe_parts = [_safe(x, 80) for x in parts]
         rel_name = os.path.join(*safe_parts)
