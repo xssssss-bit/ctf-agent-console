@@ -18,11 +18,20 @@ import hashlib
 import threading
 import subprocess
 import collections
+import sys
 from contextlib import contextmanager
 import traps
 import archive_safety
 
 import ctfdata as CTF
+
+# Reuse the DACTF runtime and blackboard consumed by the command-center API.
+_ARENA_TOOLS = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "arena", "tools"))
+if _ARENA_TOOLS not in sys.path:
+    sys.path.insert(0, _ARENA_TOOLS)
+import swarm as DACTF_SWARM
+import blackboard as DACTF_BLACKBOARD
+import process_control as DACTF_PROCESS
 
 LOCK = threading.RLock()
 PIPE = {"threads": [], "stop": False, "slots": 3, "root": None, "procs": {},
@@ -146,6 +155,9 @@ def _safe(name, limit=60):
 def classify(name, text=""):
     ext = os.path.splitext(name)[1].lower()
     blob = (name + " " + (text or "")[:4000]).lower()
+    # Explicit target URLs are strong Web evidence, including URL-only tasks.
+    if re.search(r"https?://", blob, re.I) or re.search(r"目标地址\s*[:：]", blob):
+        return "ctf-web", "explicit-url"
     hit, score = "ctf-misc", 0
     for agent, words in KW:
         s = sum(1 for w in words if w.lower() in blob)
@@ -250,11 +262,14 @@ def _register(root, rel, name, entry):
         if _ls.startswith(("附件:", "附件：", "上传:", "上传：", "题名:", "题名：", "投递的题目", "按地址建的题")):
             continue
         _clean.append(_l)
-    agent, why = classify(name, "\n".join(_clean))
+    clean_text = "\n".join(_clean)
+    agent, why = classify(name, clean_text)
+    explicit_web = bool(re.search(r"https?://", clean_text, re.I) or
+                        re.search(r"目标地址\s*[:：]", clean_text))
     try:
         d0 = CTF.safe_join(root, rel)
         for dp, _, fs in os.walk(d0):
-            if os.sep + "work" in dp:
+            if os.sep + "work" in dp or explicit_web:
                 continue
             for f in sorted(fs)[:6]:
                 mg = _magic(os.path.join(dp, f))
@@ -272,6 +287,15 @@ def _register(root, rel, name, entry):
         except sqlite3.IntegrityError:
             c.execute("UPDATE queue SET status='queued', agent=?, note=? WHERE rel=? AND status IN ('failed','skipped')",
                       (agent, "重新投递 · " + why, rel))
+    try:
+        _swarm_blackboard(root).enqueue_task(
+            str(rel), str(rel),
+            {"name": name, "rel": rel, "agent": agent, "source": "pipeline"},
+            max_attempts=3)
+    except Exception as exc:
+        with db_session() as c:
+            c.execute("UPDATE queue SET note=note||? WHERE rel=?",
+                      (" · 蜂群队列登记失败:" + str(exc)[:100], rel))
     return agent
 
 
@@ -459,13 +483,14 @@ def _dec_line(b):
     return b.decode("utf-8", "replace")
 
 
-def _run_opencode(root, row, log_path, timeout=900):
+def _run_opencode(root, row, log_path, timeout=900, prompt_text=None, model_override=None):
     """边跑边记：stdout 既写日志文件，也进内存环形缓冲（网页实时看）。"""
     app = CTF.app_dir(root)
     bin_ = CTF.opencode_bin()
-    model = agent_model(root, row.get("agent")) or default_model(root)
+    model = model_override or agent_model(root, row.get("agent")) or default_model(root)
+    active_prompt = prompt_text if prompt_text is not None else _prompt(root, row)
     argv = [bin_, "run", "--session", row["session"], "--agent", row["agent"],
-            "--model", model, "--auto", "--format", "default", _prompt(root, row)]
+            "--model", model, "--auto", "--format", "default", active_prompt]
     env = CTF.env_with_tools()
     env["PYTHONIOENCODING"] = "utf-8"
     os.makedirs(os.path.dirname(log_path), exist_ok=True)
@@ -480,7 +505,7 @@ def _run_opencode(root, row, log_path, timeout=900):
         PIPE["meta"][row["id"]] = meta
     with io.open(log_path, "w", encoding="utf-8", errors="replace") as log:
         log.write("$ " + " ".join(argv[:-1]) + " <prompt>\n")
-        log.write(_prompt(root, row) + "\n---\n")
+        log.write(active_prompt + "\n---\n")
         log.flush()
         p = subprocess.Popen(argv, cwd=app, env=env, stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, text=False,
@@ -689,6 +714,62 @@ def flag_of(root, row, out, log_path):
     return f, "日志"
 
 
+_SWARM_BOARD_LOCK = threading.Lock()
+_SWARM_BOARDS = {}
+
+
+def _swarm_blackboard(root):
+    """Return the persistent blackboard database consumed by /api/swarm/state."""
+    path = os.path.join(CTF.app_dir(root), ".cf_blackboard.db")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with _SWARM_BOARD_LOCK:
+        board = _SWARM_BOARDS.get(path)
+        if board is None:
+            board = DACTF_BLACKBOARD.Blackboard(path)
+            _SWARM_BOARDS[path] = board
+        return board
+
+
+def _run_dactf_swarm(root, row, log_path, base_prompt=None, blackboard=None):
+    """Run the same bounded Recon/Solver/Verifier swarm used by monitor.py."""
+    prompt = base_prompt if base_prompt is not None else _prompt(root, row)
+    model = default_model(root)
+    timeout = max(60, min(2700, int(os.environ.get("DACTF_PIPE_TIMEOUT", "900"))))
+    board = blackboard or _swarm_blackboard(root)
+
+    def runner(agent, role_prompt, role_model, role_timeout, session=None):
+        role_row = dict(row)
+        role_row["agent"] = agent
+        role_row["session"] = session or DACTF_SWARM.session_id(row["rel"], agent)
+        role_row["id"] = "%s-%s" % (
+            row["id"], hashlib.sha1(role_row["session"].encode()).hexdigest()[:8])
+        suffix = hashlib.sha1(role_row["session"].encode()).hexdigest()[:8]
+        role_log = os.path.join(os.path.dirname(log_path),
+                                "%s-%s.log" % (re.sub(r"\W+", "_", row["name"])[:24], suffix))
+        code, _secs = _run_opencode(root, role_row, role_log, timeout=role_timeout,
+                                    prompt_text=role_prompt, model_override=role_model or model)
+        raw = _read_text(role_log, 300000)
+        output = raw.split("\n---\n", 1)[-1] if "\n---\n" in raw else raw
+        candidate = _find_flag(output) if code == 0 else ""
+        return candidate or None, output[-120000:], role_row["session"]
+
+    def verifier_runner(agent, role_prompt, role_model, role_timeout, session=None):
+        return runner(agent, role_prompt, role_model, role_timeout, session)
+
+    runner.verifier_runner = verifier_runner
+    runner.cancel_session = DACTF_PROCESS.cancel_session
+    runner.reset_session = DACTF_PROCESS.reset_session
+    result = DACTF_SWARM.run_swarm(
+        str(row["rel"]), row.get("agent") or "ctf-misc", prompt, model,
+        timeout, runner, config=DACTF_SWARM.SwarmConfig(timeout_seconds=timeout),
+        blackboard=board)
+    transcript = result.transcript or ""
+    os.makedirs(os.path.dirname(log_path), exist_ok=True)
+    with io.open(log_path, "w", encoding="utf-8", errors="replace") as fh:
+        fh.write(transcript)
+    return result, DACTF_SWARM.verified_submission_candidate(result), transcript, board
+
+
 def run_one(root, row):
     d = CTF.safe_join(root, row["rel"])
     sess = row["session"] or ("ses_pipe_%06x" % (int(hashlib.sha1(row["rel"].encode()).hexdigest()[:8], 16) % 0xFFFFFF))
@@ -704,11 +785,13 @@ def run_one(root, row):
     PIPE.setdefault("traps", {})[row["id"]] = _scan
     with db_session() as c:
         c.execute("UPDATE queue SET log=? WHERE id=?", (log_path, row["id"]))
-    code, secs = _run_opencode(root, row, log_path)
-    out = _read_text(log_path)
-    flag, src = flag_of(root, row, out, log_path)
+    swarm_result, flag, out, swarm_bb = _run_dactf_swarm(root, row, log_path)
+    code, secs = (0 if swarm_result.verified else 1), 0.0
+    src = "DACTF 独立验证器" if flag else ""
     status = "flag" if flag else "failed"
-    note = "exit=%s · %.0fs" % (code, secs) + ((" · flag来源:" + src) if flag else "")
+    note = ("蜂群角色:" + ",".join(swarm_result.roles_run) +
+            " · 路由:" + ",".join(swarm_result.routed_agents) +
+            ((" · flag来源:" + src) if flag else " · 未通过独立验证"))
     if not flag:
         import re as _re
         hit = ""
@@ -751,6 +834,14 @@ def run_one(root, row):
     with db_session() as c:
         c.execute("UPDATE queue SET status=?, flag=?, finished=?, note=?, suspect=?, suspect_reason=? WHERE id=?",
                   (status, flag or "", fin, note, sus, sus_why, row["id"]))
+    try:
+        owner = "pipeline-%s" % os.getpid()
+        if flag:
+            swarm_bb.complete_task(str(row["rel"]), owner)
+        else:
+            swarm_bb.fail_task(str(row["rel"]), owner, "蜂群未获得独立验证通过的候选")
+    except Exception:
+        pass
     return status, flag
 
 
@@ -817,9 +908,24 @@ def _worker(root):
         if not row:
             time.sleep(2.0)
             continue
+        owner = "pipeline-%s" % os.getpid()
+        board = _swarm_blackboard(root)
         try:
+            board.enqueue_task(str(row["rel"]), str(row["rel"]),
+                               {"name": row["name"], "rel": row["rel"],
+                                "agent": row["agent"], "source": "pipeline"}, max_attempts=3)
+            claim = board.claim_task(owner, lease_seconds=3600, scope=str(row["rel"]))
+            if claim is None:
+                with db_session() as c:
+                    c.execute("UPDATE queue SET status='failed', finished=?, note=? WHERE id=?",
+                              (now(), "蜂群任务未能认领；为避免重复执行已停止", row["id"]))
+                continue
             run_one(root, row)
         except Exception as e:
+            try:
+                board.fail_task(str(row["rel"]), owner, str(e)[:200])
+            except Exception:
+                pass
             with db_session() as c:
                 c.execute("UPDATE queue SET status='failed', finished=?, note=? WHERE id=?",
                           (now(), "异常：" + str(e)[:120], row["id"]))
