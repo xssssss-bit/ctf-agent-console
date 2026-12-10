@@ -43,7 +43,7 @@ def register(registry):
     def crypto_base64_candidates(path, query="", **_kwargs):
         raw = _read(path)
         text = raw.decode("ascii", errors="ignore")
-        tokens = re.findall(r"(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{16,}={0,2}(?![A-Za-z0-9+/])", text)
+        tokens = re.findall(r"(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{8,}={0,2}(?![A-Za-z0-9+/])", text)
         decoded = []
         seen = set()
         for token in tokens[:100]:
@@ -51,7 +51,7 @@ def register(registry):
                 value = base64.b64decode(token + "=" * ((-len(token)) % 4), validate=True)
             except Exception:
                 continue
-            if not value or value in seen:
+            if len(value) < 6 or value in seen:
                 continue
             seen.add(value)
             printable = sum(32 <= b < 127 or b in (9, 10, 13) for b in value) / len(value)
