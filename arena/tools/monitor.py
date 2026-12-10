@@ -52,6 +52,7 @@ sys.path.insert(0, HERE)
 import cf  # noqa: E402
 import pretest  # noqa: E402
 import blackboard as bb_mod  # noqa: E402
+import swarm as swarm_mod  # noqa: E402
 
 STATE_FILE = os.path.join(ROOT, ".cf_monitor_state.json")
 PID_FILE = os.path.join(ROOT, ".cf_monitor.pid")
@@ -591,8 +592,6 @@ def solve_one(events_id: str, task: dict, tok: str, st: dict, opts) -> dict:
                      updated=time.strftime("%F %T"))
         save_state(st)
         log(f"[{rel}] 快筛直接命中：{flag}")
-        if BLACKBOARD:
-            BLACKBOARD.mark_solved(rel, flag, "pretest")
         if opts.dry_run or opts.no_submit:
             entry.update(status="solved-local", updated=time.strftime("%F %T"))
             save_state(st)
@@ -602,6 +601,8 @@ def solve_one(events_id: str, task: dict, tok: str, st: dict, opts) -> dict:
             entry.update(status="solved", submitted=True, submit_msg=msg,
                          updated=time.strftime("%F %T"))
             log(f"[{rel}] 提交成功 ✅（快筛直通）{msg}")
+            if BLACKBOARD:
+                BLACKBOARD.mark_solved(rel, flag, "pretest")
         else:
             entry.update(status="failed", wrong=int(entry.get("wrong", 0)) + 1,
                          error=msg, updated=time.strftime("%F %T"))
@@ -658,9 +659,16 @@ def solve_one(events_id: str, task: dict, tok: str, st: dict, opts) -> dict:
         log(f"[{rel}] DRY-RUN，跳过实际解题。prompt 前 300 字：{prompt[:300]!r}")
         return entry
 
-    flag, tail, session = run_solver(agent, prompt, opts.model, opts.timeout, session=worker)
+    # DACTF：每题独立 Recon → Solver → Verifier；必要时最多一次 Rescue。
+    # 每个角色拥有独立且按题目隔离的会话，绝不复用跨题的类别会话。
+    swarm_result = swarm_mod.run_swarm(
+        rel, agent, prompt, opts.model, opts.timeout, run_solver
+    )
+    flag, tail, session = swarm_result.flag, swarm_result.transcript, swarm_result.session
     entry["attempts"] = int(entry.get("attempts", 0)) + 1
     entry["session"] = session
+    entry["swarm_roles"] = list(swarm_result.roles_run)
+    entry["verified"] = bool(swarm_result.verified)
     if not flag:
         entry.update(status="failed", error=(tail or "no flag")[-600:], updated=time.strftime("%F %T"))
         save_state(st)
@@ -682,8 +690,7 @@ def solve_one(events_id: str, task: dict, tok: str, st: dict, opts) -> dict:
     log(f"[{rel}] 得到 flag：{flag}")
     if BLACKBOARD:
         try:
-            BLACKBOARD.mark_solved(rel, flag, agent)
-            BLACKBOARD.record_attempt(rel, "已解出", flag, agent)
+            BLACKBOARD.record_attempt(rel, "蜂群产出候选并通过独立验证", "VERIFIED；等待平台接受", agent)
             # SHARE 行不只在 stdout 里。实测 agent 会把结论写进它自己产出的
             # writeup.md / HANDOFF.md —— 那是它的「交付物」，stdout 只是一段
             # 摘要。只扫 stdout 的 tail 会漏掉全部 SHARE（本轮 08 就是这样：
@@ -701,6 +708,8 @@ def solve_one(events_id: str, task: dict, tok: str, st: dict, opts) -> dict:
     ok, msg = submit(events_id, rel, flag, tok)
     if ok:
         entry.update(status="solved", submitted=True, submit_msg=msg, updated=time.strftime("%F %T"))
+        if BLACKBOARD:
+            BLACKBOARD.mark_solved(rel, flag, agent)
         log(f"[{rel}] 提交成功 ✅ {msg}")
         if opts.visualize:
             try:
