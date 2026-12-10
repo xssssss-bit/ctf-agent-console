@@ -1136,6 +1136,41 @@ def upload_many(root, files, split=True):
             made.append(r.get("name"))
     return {"ok": bool(made), "names": made, "count": len(made)}
 
+def upload_folder_batch(root, files, hint="", url=""):
+    """按浏览器目录相对路径批量导入：优先把同一父目录下的子目录识别为独立题目。"""
+    normalized = []
+    for field, data, filename in files:
+        raw = str(filename or "").replace("\\\\", "/")
+        parts = [x for x in raw.split("/") if x not in ("", ".")]
+        if not parts or any(x == ".." or ":" in x or "\\x00" in x for x in parts):
+            return {"ok": False, "msg": "文件夹中存在不安全的路径"}
+        normalized.append((field, data, parts))
+    if not normalized:
+        return {"ok": False, "msg": "文件夹为空"}
+    roots = {x[2][0] for x in normalized}
+    if len(roots) != 1:
+        return {"ok": False, "msg": "请选择一个文件夹，不要同时选择多个根目录"}
+    second = {x[2][1] for x in normalized if len(x[2]) >= 3}
+    has_root_files = any(len(x[2]) == 2 for x in normalized)
+    split_children = len(second) > 1 and not has_root_files
+    groups = collections.OrderedDict()
+    for field, data, parts in normalized:
+        if split_children and len(parts) >= 3:
+            group, inner = parts[1], parts[2:]
+        elif len(parts) >= 2:
+            group, inner = parts[0], parts[1:]
+        else:
+            group, inner = os.path.splitext(parts[0])[0] or "批量题目", parts
+        groups.setdefault(group, []).append((field, data, "/".join(inner)))
+    made, failed = [], []
+    for name, items in groups.items():
+        result = upload(root, name, items, hint=hint, url=url)
+        if result.get("ok"):
+            made.append(result.get("name") or name)
+        else:
+            failed.append({"name": name, "msg": result.get("msg", "导入失败")})
+    return {"ok": bool(made) and not failed, "names": made, "count": len(made), "failed": failed}
+
 
 WEB_HINT = ("WEB 题：目标是一个跑着的站点时，先 curl -i 看响应头和报错，再动手。\n"
             "  常用入口：/index.php?id=1（数字型试 1 and 1=1 / 1 and 1=2 看差异）、/login、/upload、/admin、/api/、"
@@ -1237,16 +1272,25 @@ def upload(root, name, files, hint="", url=""):
     os.makedirs(fdir, exist_ok=True)
     saved = []
     for _field, data, filename in files:
-        fn = _safe(os.path.basename(filename or "upload.bin"), 80)
-        target = os.path.join(fdir, fn)
+        raw_name = str(filename or "upload.bin").replace("\\\\", "/")
+        parts = [x for x in raw_name.split("/") if x not in ("", ".")]
+        if not parts or any(x == ".." or ":" in x or "\\x00" in x for x in parts):
+            return {"ok": False, "msg": "附件路径不安全"}
+        safe_parts = [_safe(x, 80) for x in parts]
+        rel_name = os.path.join(*safe_parts)
+        target = os.path.join(fdir, rel_name)
+        if os.path.commonpath([os.path.abspath(fdir), os.path.abspath(target)]) != os.path.abspath(fdir):
+            return {"ok": False, "msg": "附件路径越界"}
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        base_target = target
         k = 1
         while os.path.exists(target):
-            stem, ext = os.path.splitext(fn)
-            target = os.path.join(fdir, "%s-%d%s" % (stem, k, ext))
+            stem, ext = os.path.splitext(base_target)
+            target = "%s-%d%s" % (stem, k, ext)
             k += 1
         with open(target, "wb") as fh:
             fh.write(data)
-        saved.append(os.path.basename(target))
+        saved.append(os.path.relpath(target, fdir).replace(os.sep, "/"))
     md = "# %s\n\n投递的题目。附件：%s\n" % (cand, "、".join(saved))
     if str(hint or "").strip():
         md += "\n## 提示\n" + str(hint).strip() + "\n"
