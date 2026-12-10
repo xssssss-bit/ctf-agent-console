@@ -209,7 +209,7 @@ function badge(txt,tone){ return '<span class="st '+(tone||'')+'">'+esc(txt)+'</
 /* ---------------- 对话 ---------------- */
 
 const PST={running:['运行中','running'],flag:['出旗','done'],submitted:['已提交','done'],
-                 failed:['失败','failed'],queued:['排队',''],timeout:['超时','timeout']};
+                 failed:['失败','failed'],queued:['等待调度',''],timeout:['超时','timeout']};
 function agentLabel(s){
   const names={'ctf-commander':'总指挥','ctf-web':'Web 专家','ctf-crypto':'密码学专家','ctf-misc':'综合题专家','ctf-reverse':'逆向分析专家','ctf-pwn':'二进制利用专家','recon':'侦察员','solver':'解题员','verifier':'验证员','rescue':'救援员'};
   return names[String(s||'').toLowerCase()]||s||'智能体';
@@ -545,9 +545,9 @@ async function bbLoad(){
   const col=(title,rows,render,hint)=>'<div class="card"><div class="hd"><h2>'+title+'</h2><span class="spacer"></span><span class="note">'+rows.length+' 条</span></div>'+
     '<div class="bd" style="max-height:calc(100vh - 420px);overflow:auto">'+(rows.length?rows.map(render).join(''):'<div class="note" style="line-height:1.7"><b>暂无记录</b> · '+(hint||'这一列还空着')+'</div>')+'</div></div>';
   el.innerHTML='<div class="bbcols">'+
-    col('跨题事实',d.facts||[],r=>'<div class="bbitem"><div class="k">'+esc(r.topic)+'</div><div>'+esc(r.fact)+'</div><div class="m">'+esc(r.source||'')+' · '+esc(r.created)+'</div></div>','<b>跨题事实</b>：环境结论、编码约定、账号口令这类「对后面所有题都有用」的信息。agent 用 <span class="mono">blackboard.py add-fact</span> 写入，这里就能看到；你写进这里，下一轮派单的 agent 也会读到。')+
-    col('解题尝试',d.attempts||[],r=>'<div class="bbitem"><div class="k">'+esc((r.rel||'').split('/').pop())+' · '+esc(r.worker||'')+'</div><div>'+esc(r.hypothesis)+'</div><div class="m">'+esc(r.result||'')+' · '+esc(r.created)+'</div></div>','<b>试过什么</b>：每条记「题目 / 谁 / 假设 / 结果」。作用是防止下一路 agent 重复同一条死路；派单前置会把这些自动塞进 提示词。')+
-    col('已解决题目',d.solved||[],r=>'<div class="bbitem"><div class="k">'+esc((r.rel||'').split('/').pop())+'</div><div class="mono" style="font-size:12px">'+esc(r.flag)+'</div><div class="m">'+esc(r.worker||'')+' · '+esc(r.created)+'</div></div>','<b>已解与 flag</b>：登记为「已验证 / 已提交」的题目会落进这一列，同时写进题目的 <span class="mono">flag.txt</span>。派单时主控靠这张表跳过已解、只派未解。')+
+    col('跨题事实',d.facts||[],r=>'<div class="bbitem"><div class="k">'+esc(r.topic)+'</div><div>'+esc(r.fact)+'</div><div class="m">'+esc(r.source||'')+' · '+esc(r.created)+'</div></div>','<b>跨题事实</b>：环境结论、编码约定、账号口令这类「对后面所有题都有用」的信息。智能体通过 <span class="mono">blackboard.py add-fact</span> 写入，这里就能看到；你写进这里，下一轮派单的智能体也会读取。')+
+    col('解题尝试',d.attempts||[],r=>'<div class="bbitem"><div class="k">'+esc((r.rel||'').split('/').pop())+' · '+esc(r.worker||'')+'</div><div>'+esc(r.hypothesis)+'</div><div class="m">'+esc(r.result||'')+' · '+esc(r.created)+'</div></div>','<b>试过什么</b>：每条记「题目 / 谁 / 假设 / 结果」。作用是防止下一路 agent 重复同一条死路；派单前会把这些记录自动加入提示词。')+
+    col('已解决题目',d.solved||[],r=>'<div class="bbitem"><div class="k">'+esc((r.rel||'').split('/').pop())+'</div><div class="mono" style="font-size:12px">'+esc(r.flag)+'</div><div class="m">'+esc(r.worker||'')+' · '+esc(r.created)+'</div></div>','<b>已解与 flag</b>：登记为「已验证 / 已提交」的题目会显示在这一列，同时写进题目的 <span class="mono">flag.txt</span>。派单时主控靠这张表跳过已解、只派未解。')+
     '</div>';
 }
 async function bbAdd(){
@@ -607,7 +607,7 @@ async function swarmLoad(){
   const counts=d.counts||{};
   const stat=(k,label)=>'<div class="swarm-stat"><div class="note">'+label+'</div><div class="n">'+Number(counts[k]||0)+'</div></div>';
   const statusNames={queued:'排队中',running:'运行中',done:'已完成',dead:'失败终止',unknown:'未知状态'};
-  const roleNames={recon:'信息侦察',solver:'解题分析',verifier:'结果验证',rescue:'失败救援',commander:'总指挥'};
+  const roleNames={recon:'侦察员',solver:'解题员',verifier:'验证员',rescue:'救援员',commander:'总指挥','ctf-commander':'总指挥','ctf-web':'Web 专家','ctf-crypto':'密码学专家','ctf-misc':'综合题专家','ctf-reverse':'逆向分析专家','ctf-pwn':'二进制利用专家'};
   const kindNames={recon:'侦察线索',handoff:'任务交接',solver:'解题结果',verification:'验证结果',rescue:'救援记录',note:'协作备注'};
   const status=s=>'<span class="st '+esc(s||'')+'" title="内部状态：'+esc(s||'unknown')+'">'+esc(statusNames[s]||s||'未知状态')+'</span>';
   const role=s=>roleNames[String(s||'').toLowerCase()]||s||'未知角色';
