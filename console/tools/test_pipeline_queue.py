@@ -190,5 +190,34 @@ class PipelineQueueSafetyTests(unittest.TestCase):
         self.assertFalse(pipeline.rename_row(self.root, 1, "../escape")["ok"])
 
 
+    def test_crypto_attachment_filename_beats_generic_zip_magic(self):
+        rel = "challenges/inbox/题目1"
+        task_dir = os.path.join(self.root, *rel.split("/"))
+        files_dir = os.path.join(task_dir, "files")
+        os.makedirs(files_dir, exist_ok=True)
+        with open(os.path.join(task_dir, "题目.md"), "w", encoding="utf-8") as fh:
+            fh.write("# 题目1\n\n投递的题目。附件：crypto_challenge.zip\n")
+        with open(os.path.join(files_dir, "crypto_challenge.zip"), "wb") as fh:
+            fh.write(b"PK\x03\x04dummy")
+        agent = pipeline._register(self.root, rel, "题目1", "crypto_challenge.zip")
+        self.assertEqual(agent, "ctf-crypto")
+        with pipeline.db() as con:
+            row = con.execute("SELECT agent,note FROM queue WHERE rel=?", (rel,)).fetchone()
+        self.assertEqual(row["agent"], "ctf-crypto")
+        self.assertNotIn("magic改判", row["note"])
+
+    def test_crypto_statement_beats_image_attachment_magic(self):
+        rel = "challenges/inbox/题目2"
+        task_dir = os.path.join(self.root, *rel.split("/"))
+        files_dir = os.path.join(task_dir, "files")
+        os.makedirs(files_dir, exist_ok=True)
+        with open(os.path.join(task_dir, "题目.md"), "w", encoding="utf-8") as fh:
+            fh.write("# 题目2\n\n给定 RSA 密文，求解明文。\n")
+        with open(os.path.join(files_dir, "cipher.png"), "wb") as fh:
+            fh.write(b"\x89PNG\r\n\x1a\ndummy")
+        agent = pipeline._register(self.root, rel, "题目2", "题目2")
+        self.assertEqual(agent, "ctf-crypto")
+
+
 if __name__ == "__main__":
     unittest.main()
