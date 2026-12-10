@@ -293,12 +293,12 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
             "指定候选 flag: " + candidate +
             "\n\n求解过程与证据：\n" + solve[-16000:]
         )
-        _, verification = call("verifier", verify_context, verifier_agent)
-        approved = bool(re.search(r"(?im)^\s*VERDICT\s*:\s*VERIFIED\s*$", verification))
         node_id = ("rescue-verifier" if source_role == "rescue" else
                    "verifier-" + ("a" if source_role == "solver" else "b"))
         if node_id not in ready_task_ids(dag, completed_nodes):
             continue
+        _, verification = call("verifier", verify_context, verifier_agent)
+        approved = bool(re.search(r"(?im)^\s*VERDICT\s*:\s*VERIFIED\s*$", verification))
         completed_nodes.add(node_id)
         if not approved and source_agent not in failed_agents:
             failed_agents.append(source_agent)
@@ -309,7 +309,15 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
                                tuple(failed_agents), dag)
 
     if not approved and cfg.enable_rescue and len(roles) + 2 <= cfg.max_roles:
+        completed_nodes.update(node["id"] for node in dag
+                               if node["id"].startswith("verifier-") and node["id"] not in completed_nodes)
+        if "rescue" not in ready_task_ids(dag, completed_nodes):
+            return SwarmResult(None, "\n\n".join(transcript), last_session,
+                               False, tuple(roles), "DAG dependencies blocked rescue",
+                               extract_evidence("\n".join(transcript)), routed_agents,
+                               tuple(failed_agents), dag)
         rescue_flag, rescue = call("rescue", (recon + "\n" + solve + "\n" + verification)[-18000:])
+        completed_nodes.add("rescue")
         if rescue_flag:
             candidate = rescue_flag
             rescue_agent = role_agents["rescue"]
@@ -327,6 +335,10 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
                 completed_nodes.add("rescue-verifier")
                 if not approved and rescue_agent not in failed_agents:
                     failed_agents.append(rescue_agent)
+        else:
+            rescue_agent = role_agents["rescue"]
+            if rescue_agent not in failed_agents:
+                failed_agents.append(rescue_agent)
 
     return SwarmResult(
         candidate if approved else None,
