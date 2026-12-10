@@ -115,8 +115,11 @@ HANDOFF:
 $env:CF_USER = "bk002"
 $env:CF_PASS = "你的密码"
 
-# 前台运行（看日志）
+# 前台运行（默认安全模式：自动解题，但不向平台提交）
 python tools\monitor.py --interval 60
+
+# 只有确认比赛规则允许自动提交、且授权范围已核对后，才显式开启：
+python tools\monitor.py --interval 60 --auto-submit
 
 # 后台常驻（推荐）
 powershell -NoProfile -ExecutionPolicy Bypass -File .\start-monitor.ps1 -Interval 60
@@ -218,3 +221,6 @@ python -m unittest discover -s arena/tools -p "test_swarm.py" -v
 \`\`\`
 
 测试覆盖会话隔离、独立验证门控和候选答案放行条件。平台登录、在线靶场和提交流程仍需在用户自己的授权比赛环境中做端到端验收。
+
+
+**提交安全默认值：** 蜂群默认只解题并进行本地证据复核，不会自动向比赛平台提交答案。只有确认赛事规则允许自动提交、平台和靶场均在授权范围内时，才显式添加 \`--auto-submit\`。这可以避免未知赛制下误触提交、消耗提交次数或触发平台风控。
