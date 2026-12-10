@@ -350,7 +350,7 @@ class Blackboard:
         body = str(body or "").strip()
         if not rel or not sender or not body:
             return False
-        if re.search(r"(?i)(flag\\s*\\{|bearer\\s+|(?:token|api[_-]?key|password|passwd|secret)\\s*[:=])", body):
+        if re.search(r"(?i)(flag\s*\{|bearer\s+|(?:token|api[_-]?key|password|passwd|secret)\s*[:=])", body):
             return False
         body = body[:12000]
         with self._lock:
