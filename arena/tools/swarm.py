@@ -149,7 +149,7 @@ def extract_evidence(transcript: str) -> tuple[dict, ...]:
         kind, source, summary, confidence = match.groups()
         value = " ".join((summary or "").split())
         sensitive_text = " ".join((kind, source, value))
-        if re.search(r"(?i)(flag\\s*\\{|bearer\\s+|(?:token|api[_-]?key|password|passwd|secret)\\s*[:=])", sensitive_text):
+        if re.search(r"(?i)(flag\s*\{|bearer\s+|(?:token|api[_-]?key|password|passwd|secret)\s*[:=])", sensitive_text):
             continue
         key = (kind.strip().lower(), source.strip(), value)
         if key in seen:
