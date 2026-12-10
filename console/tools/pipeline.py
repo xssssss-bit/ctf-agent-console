@@ -808,7 +808,12 @@ def _run_dactf_swarm(root, row, log_path, base_prompt=None, blackboard=None):
                                     prompt_text=role_prompt, model_override=effective_model)
         raw = _read_text(role_log, 300000)
         output = raw.split("\n---\n", 1)[-1] if "\n---\n" in raw else raw
-        candidate = _find_flag(output) if code == 0 else ""
+        if code != 0:
+            # Non-zero OpenCode exit is an agent failure, not a successful empty answer.
+            detail = re.sub(r"(?i)(api[_-]?key|token|password|secret)\\s*[:=]\\s*\\S+",
+                            r"\\1=[REDACTED]", output[-1600:])
+            raise RuntimeError("OpenCode exit code %s: %s" % (code, detail))
+        candidate = _find_flag(output)
         return candidate or None, output[-120000:], role_row["session"]
 
     def verifier_runner(agent, role_prompt, role_model, role_timeout, session=None):
