@@ -40,14 +40,14 @@ def tool_catalog(role: str) -> str:
         return "本角色没有注册工具。"
     return (
         "\n[DACTF EXPERT TOOLBOX — READ ONLY]\n"
-        "通过工作区根目录执行：python tools/expert_tools.py --workspace . --role "
+        "从 arena 目录执行，--workspace 必须填写本题目录的绝对路径：python tools/expert_tools.py --workspace \"<题目目录绝对路径>\" --role "
         + str(role).lower()
         + " --tool <工具名> [参数]\n"
         "工具只读取题目附件；不会联网、不会运行题目二进制、不会解压/写入文件。"
         "路径必须相对工作区。输出为 JSON。\n"
         "本角色可用工具：" + ", ".join(allowed) + "\n"
         "常用示例：\n"
-        "python tools/expert_tools.py --workspace . --role " + str(role).lower()
+        "python tools/expert_tools.py --workspace \"<题目目录绝对路径>\" --role " + str(role).lower()
         + " --tool list_files\n"
         "python tools/expert_tools.py --workspace . --role " + str(role).lower()
         + " --tool strings --path challenge.bin\n"
