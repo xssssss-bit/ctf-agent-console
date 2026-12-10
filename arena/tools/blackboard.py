@@ -65,6 +65,23 @@ CREATE TABLE IF NOT EXISTS evidence (
     UNIQUE(rel, kind, source, summary)
 );
 CREATE INDEX IF NOT EXISTS idx_evidence_rel ON evidence(rel);
+
+CREATE TABLE IF NOT EXISTS swarm_tasks (
+    task_id TEXT PRIMARY KEY,
+    scope TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'queued',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    max_attempts INTEGER NOT NULL DEFAULT 3,
+    owner TEXT DEFAULT '',
+    lease_until REAL DEFAULT 0,
+    available_at REAL DEFAULT 0,
+    last_error TEXT DEFAULT '',
+    created REAL NOT NULL,
+    updated REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_swarm_tasks_ready
+    ON swarm_tasks(status, available_at, lease_until);
 """
 
 # 同类题之间共享的事实最多注入这么多条，防止 prompt 无限膨胀
@@ -198,6 +215,116 @@ class Blackboard:
         with self._lock:
             return self._conn.execute(
                 "SELECT 1 FROM solved WHERE rel=?", (str(rel),)).fetchone() is not None
+
+    # ---------- durable swarm task queue ----------
+
+    def enqueue_task(self, task_id: str, scope: str, payload: dict,
+                     max_attempts: int = 3) -> bool:
+        """Insert one durable task; duplicate IDs never overwrite an existing payload."""
+        task_id = str(task_id or "").strip()
+        scope = str(scope or "").strip()
+        if not task_id or not scope:
+            return False
+        now = time.time()
+        limit = max(1, min(20, int(max_attempts)))
+        with self._lock:
+            cur = self._conn.execute(
+                "INSERT OR IGNORE INTO swarm_tasks"
+                "(task_id,scope,payload,status,max_attempts,available_at,created,updated) "
+                "VALUES(?,?,?,'queued',?,?,?,?)",
+                (task_id, scope, json.dumps(payload or {}, ensure_ascii=False),
+                 limit, now, now, now))
+            self._conn.commit()
+            return cur.rowcount > 0
+
+    def claim_task(self, owner: str, lease_seconds: int = 120,
+                   scope: str | None = None) -> dict | None:
+        """Atomically claim the oldest ready task; expired leases become reclaimable."""
+        owner = str(owner or "").strip()
+        if not owner:
+            raise ValueError("owner is required")
+        now = time.time()
+        lease = max(5, min(3600, int(lease_seconds)))
+        with self._lock:
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                self._conn.execute(
+                    "UPDATE swarm_tasks SET status='queued',owner='',lease_until=0,updated=? "
+                    "WHERE status='running' AND lease_until<=? AND attempts<max_attempts",
+                    (now, now))
+                self._conn.execute(
+                    "UPDATE swarm_tasks SET status='dead',owner='',lease_until=0,updated=? "
+                    "WHERE status='running' AND lease_until<=? AND attempts>=max_attempts",
+                    (now, now))
+                sql = ("SELECT task_id FROM swarm_tasks WHERE status='queued' "
+                       "AND available_at<=? AND attempts<max_attempts")
+                args = [now]
+                if scope is not None:
+                    sql += " AND scope=?"
+                    args.append(str(scope))
+                sql += " ORDER BY created,task_id LIMIT 1"
+                row = self._conn.execute(sql, args).fetchone()
+                if row is None:
+                    self._conn.commit()
+                    return None
+                task_id = row["task_id"]
+                cur = self._conn.execute(
+                    "UPDATE swarm_tasks SET status='running',owner=?,attempts=attempts+1,"
+                    "lease_until=?,updated=? WHERE task_id=? AND status='queued'",
+                    (owner, now + lease, now, task_id))
+                if cur.rowcount != 1:
+                    self._conn.rollback()
+                    return None
+                claimed = self._conn.execute(
+                    "SELECT task_id,scope,payload,status,attempts,max_attempts,owner,lease_until "
+                    "FROM swarm_tasks WHERE task_id=?", (task_id,)).fetchone()
+                self._conn.commit()
+                result = dict(claimed)
+                result["payload"] = json.loads(result["payload"])
+                return result
+            except Exception:
+                self._conn.rollback()
+                raise
+
+    def complete_task(self, task_id: str, owner: str) -> bool:
+        """Complete only a task still leased by this owner."""
+        now = time.time()
+        with self._lock:
+            cur = self._conn.execute(
+                "UPDATE swarm_tasks SET status='done',owner='',lease_until=0,updated=? "
+                "WHERE task_id=? AND status='running' AND owner=?",
+                (now, str(task_id), str(owner)))
+            self._conn.commit()
+            return cur.rowcount == 1
+
+    def fail_task(self, task_id: str, owner: str, error: str = "",
+                  retry_delay: int = 0) -> bool:
+        """Release a failed task for bounded retry, or mark it dead after max_attempts."""
+        now = time.time()
+        delay = max(0, min(3600, int(retry_delay)))
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT attempts,max_attempts FROM swarm_tasks "
+                "WHERE task_id=? AND status='running' AND owner=?",
+                (str(task_id), str(owner))).fetchone()
+            if row is None:
+                return False
+            status = "dead" if row["attempts"] >= row["max_attempts"] else "queued"
+            cur = self._conn.execute(
+                "UPDATE swarm_tasks SET status=?,owner='',lease_until=0,available_at=?,"
+                "last_error=?,updated=? WHERE task_id=? AND status='running' AND owner=?",
+                (status, now + delay, str(error or "")[:600], now,
+                 str(task_id), str(owner)))
+            self._conn.commit()
+            return cur.rowcount == 1
+
+    def task_status(self, task_id: str) -> dict | None:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT task_id,scope,status,attempts,max_attempts,owner,lease_until,"
+                "available_at,last_error FROM swarm_tasks WHERE task_id=?",
+                (str(task_id),)).fetchone()
+        return dict(row) if row else None
 
     # ---------- 简报 ----------
 
