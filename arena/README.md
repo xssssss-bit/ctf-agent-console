@@ -109,7 +109,7 @@ HANDOFF:
 - `no-gradient`：开始解题前先分诊这道题有没有梯度。无梯度的题（自研 VM、GC、精确堆布局、只回 yes/no 的协议）错一个字节就是静默 EOF，试错拿不到方向，必须换成「列清单 + 纸上推演」。
 - `handoff`：规定试不动了交什么、怎么交、怎样才算交接到位。
 
-## 自动监控模式（新题自动解 + 自动提交）
+## 自动监控模式（新题自动解；提交需显式授权）
 
 ```powershell
 $env:CF_USER = "bk002"
@@ -139,7 +139,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\stop-monitor.ps1
   └─ 新 relevancyId → 选类别 agent
        └─ opencode run --agent ctf-xxx --auto
             └─ 解析 FLAG: flag{...}
-                 └─ cf.py 提交
+                 ├─ 默认：本地证据复核后标记 solved-local，不提交
+                 └─ 仅 --auto-submit：调用 cf.py 提交
                       ├─ data:true   → 记录 flag.txt，继续监控
                       ├─ data:false  → 带平台反馈重试（--max-attempts 2）
                       │                 判错达 --max-wrong 次 → wrong-answer，停止重试
@@ -153,7 +154,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\stop-monitor.ps1
 | `--all-unsolved` | 启动时把已有未解题也纳入（默认只处理启动后新增） |
 | `--once` | 只扫描/执行一轮，然后退出 |
 | `--dry-run` | 只打印派发计划，不真正跑 agent、不提交 |
-| `--no-submit` | 解题但不提交 |
+| `--no-submit` | 解题但不提交（默认） |
+| `--auto-submit` | 显式启用平台提交；仅在赛事规则允许时使用 |
 | `--max-parallel 9` | 同时解题数 |
 | `--max-attempts 2` | 单题最多尝试次数（决定派几次 agent） |
 | `--max-wrong 0` | 同一题被平台判错几次后停止自动重试；**默认 0 = 判错一次就停**，最省提交配额 |
@@ -167,7 +169,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\stop-monitor.ps1
 
 状态取值：`todo`（待解）、`solved`（已交成功）、`solved-local`（解出但没提交）、`failed`（本轮失败可重试）、`wrong-answer`（判错达阈值，不再自动重试）、`waiting-pod`（容器没起来，不算一次尝试）、`skipped`（未知类别）。
 
-> 注意：自动提交只提交子 agent 明确给出 `FLAG:` 的结果；平台 `data:false` 会回退重试，但达到 `--max-wrong` 就停手 —— 提交次数是稀缺资源。
+> 注意：默认不会自动提交。即使启用 `--auto-submit`，也只有蜂群独立验证通过的候选才会进入提交流程；平台 `data:false` 会按重试阈值停手。
 
 ## 安全约定
 
