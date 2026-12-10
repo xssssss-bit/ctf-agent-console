@@ -34,7 +34,7 @@ ROLES = {
 PUBLIC_TOOLS = ("list_files", "file_info", "sha256", "strings", "search_text")
 
 
-def tool_catalog(role: str) -> str:
+def tool_catalog(role: str, workspace: str = "") -> str:
     allowed = ROLES.get(str(role).lower(), ())
     if not allowed:
         return "本角色没有注册工具。"
