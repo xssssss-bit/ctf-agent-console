@@ -111,7 +111,7 @@ def route_experts(category: str, prompt: str) -> tuple[str, str, tuple[str, ...]
     base = (category or "").lower().replace("ctf-", "").strip()
     if base not in _AGENT_FOR:
         base = "misc"
-    failed = set(re.findall(r"(?i)FAILED_ROUTE\\s*:\\s*ctf-(web|crypto|pwn|reverse|misc)", text))
+    failed = set(re.findall(r"(?i)FAILED_ROUTE\s*:\s*ctf-(web|crypto|pwn|reverse|misc)", text))
     available = [domain for domain in _DOMAIN_KEYWORDS if domain not in failed]
     if not available:
         available = list(_DOMAIN_KEYWORDS)
