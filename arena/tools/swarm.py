@@ -324,16 +324,56 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
         except Exception:
             pass
     solver_context = (recon[-10000:] + "\n\n[SHARED TEAM MESSAGES]\n" + shared_recon)[-14000:]
+    early_verification: dict[str, tuple[bool, str]] = {}
+    solver_results = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=len(solver_roles)) as pool:
-        futures = [
+        solver_futures = {
             pool.submit(
                 invoke, role, solver_context, None, "",
                 cfg.solver_models[index % len(cfg.solver_models)]
                 if cfg.solver_models else None
-            )
+            ): role
             for index, role in enumerate(solver_roles)
-        ]
-        solver_results = [future.result() for future in futures]
+        }
+        for future in concurrent.futures.as_completed(solver_futures):
+            result = future.result()
+            solver_results.append(result)
+            role, flag, output, session, selected_agent = result
+            last_session = session
+            transcript.append(f"===== {role.upper()} [{selected_agent}] =====\n{output}")
+            if not flag or flag in early_verification or not callable(getattr(runner, "cancel_session", None)):
+                continue
+            early_context = (
+                "请只验证以下指定候选，不要因其他候选存在而自动通过。\n"
+                "指定候选 flag: " + flag + "\n\n求解过程与证据：\n"
+                + (solver_context + "\n\n" + output)[-14000:]
+            )
+            _, early_output = call("verifier", early_context, "ctf-verifier", f"early-{role}")
+            early_ok = bool(re.search(r"(?im)^\\s*VERDICT\\s*:\\s*VERIFIED\\s*$", early_output))
+            early_verification[flag] = (early_ok, early_output)
+            if early_ok:
+                for sibling_future, sibling_role in solver_futures.items():
+                    if sibling_future is future:
+                        continue
+                    sibling_agent = role_agents.get(sibling_role, agent)
+                    sibling_session = session_id(challenge_id, f"{sibling_role}-{sibling_agent}-")
+                    try:
+                        runner.cancel_session(sibling_session)
+                    except Exception:
+                        pass
+                    sibling_future.cancel()
+                if blackboard is not None:
+                    try:
+                        blackboard.publish_message(challenge_id, "verifier",
+                                                   "VERDICT: VERIFIED; sibling solver processes stopped",
+                                                   kind="verification")
+                    except Exception:
+                        pass
+                return SwarmResult(flag, "\\n\\n".join(transcript), last_session,
+                                   True, tuple(roles),
+                                   "independent verifier approved; sibling solvers stopped",
+                                   extract_evidence("\\n".join(transcript)), routed_agents,
+                                   tuple(failed_agents), dag)
 
     candidates: list[tuple[str, str, str]] = []
     solver_outputs: list[str] = []
@@ -407,8 +447,11 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
                    "verifier-" + {"solver": "a", "solver-alt": "b", "solver-tertiary": "c"}.get(source_role, "a"))
         if node_id not in ready_task_ids(dag, completed_nodes):
             continue
-        _, verification = call("verifier", verify_context, verifier_agent, f"candidate-{candidate_index + 1}")
-        approved = bool(re.search(r"(?im)^\s*VERDICT\s*:\s*VERIFIED\s*$", verification))
+        if candidate in early_verification:
+            approved, verification = early_verification[candidate]
+        else:
+            _, verification = call("verifier", verify_context, verifier_agent, f"candidate-{candidate_index + 1}")
+            approved = bool(re.search(r"(?im)^\\s*VERDICT\\s*:\\s*VERIFIED\\s*$", verification))
         completed_nodes.add(node_id)
         if not approved and source_agent not in failed_agents:
             failed_agents.append(source_agent)
