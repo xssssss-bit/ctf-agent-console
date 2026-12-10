@@ -874,6 +874,12 @@ class Handler(BaseHTTPRequestHandler):
             if not root:
                 return self._send(400, {"ok": False, "error": "找不到现场"})
             return self._send(200, PIPE.verdict(root, body.get("name") or body.get("id"), body.get("verdict"), body.get("note") or ""))
+        if u.path == "/api/pipe/rename":
+            _key = body.get("id") or body.get("name") or ""
+            _title = body.get("new_name") or body.get("newName") or ""
+            if not _key or not str(_title).strip():
+                return self._send(400, {"ok": False, "msg": "缺少题目 ID 或新名称"})
+            return self._send(200, PIPE.rename_row(CTF.find_root(), _key, _title))
         if u.path == "/api/pipe/delete":
             _n = str(body.get("name") or body.get("id") or "")
             if not _n:
@@ -1980,6 +1986,7 @@ function viewDashboard(){
 let SWARM_DATA=null, SWARM_EXCEPTIONS_ONLY=false;
 function swarmRender(){
   const root=$("swarm-root"); if(!root)return;
+  const scrollY=snapY(), windowY=window.scrollY||0;
   if(!SWARM_DATA){
     root.innerHTML='<div class="empty">正在读取蜂群状态…</div>'; return;
   }
@@ -2026,6 +2033,8 @@ function swarmRender(){
     '<div class="card"><div class="hd"><h2>专家协作消息</h2><span class="spacer"></span><span class="note">最近 '+messages.length+' 条 · 总计 '+(d.message_count||0)+' 条</span></div>'+
       '<div class="bd">'+(msgs||'<div class="empty">暂时没有专家交接消息</div>')+'</div></div>'+
     (d.db_error?'<div class="card"><div class="bd"><span class="tag failed">数据库读取异常</span> '+esc(d.db_error)+'</div></div>':'');
+  keepY(scrollY);
+  if(windowY) requestAnimationFrame(()=>window.scrollTo(0,windowY));
 }
 async function swarmLoad(silent){
   const root=$("swarm-root"); if(!root)return;
@@ -2822,7 +2831,7 @@ function cssq(v){ return String(v).replace(/["\\]/g,"\\$&"); }
 function pipeSig(){
   if(!PIPE_S) return "";
   return (PIPE_S.queue||[]).map(function(r){
-    return [r.name,r.status,r.session,r.flag,r.has_wp,(r.files||[]).length,r.suspect,r.agent,r.origin].join("~");
+    return [r.id,r.name,r.status,r.session,r.flag,r.has_wp,(r.files||[]).length,r.suspect,r.agent,r.origin].join("~");
   }).join(";");
 }
 function pipeProg(){
@@ -2914,6 +2923,19 @@ function pipeDrop(e){
 function pipePath(){ const p=prompt('投递一个已有目录或文件（会复制进 inbox）：',''); if(!p) return;
   fetch('/api/pipe/enqueue',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:p})})
     .then(r=>r.json()).then(d=>{ pipeLoad(); if(!d.ok) alert(d.msg||'失败'); }); }
+async function pipeRename(id, oldName){
+  const next=prompt("修改题目显示名称（运行中的 Agent 不会中断）：",oldName||"");
+  if(next===null) return;
+  const name=next.trim();
+  if(!name){ toast("题目名称不能为空",1); return; }
+  if(name===oldName) return;
+  try{
+    const d=await jpost("/api/pipe/rename",{id:id,new_name:name});
+    if(!d||!d.ok){ toast((d&&d.msg)||"重命名失败",1); return; }
+    toast("题目已重命名："+d.previous_name+" → "+d.name);
+    await pipeLoad();
+  }catch(e){ toast("重命名失败："+(e.message||e),1); }
+}
 function pipeMark(id,st){ fetch('/api/pipe/mark',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:id,status:st})}).then(()=>pipeLoad()); }
 function pipeOpen(rel){ CTFEV='inbox/-'; CTFSEL=rel; CTFQ=''; if(location.hash==='#/attach'){ ctfLoad(true) } else { location.hash='#/attach'; } }
 
@@ -3396,6 +3418,7 @@ function pipeBody(){
       ${(r.origin&&r.origin!==r.name)?`<div class="porigin">原始附件 <b class="mono">${esc(r.origin)}</b> → 题名 <b>${esc(r.name)}</b>（flag 记在题名下）</div>`:''}
       ${r.flag?`<div class="pflag mono" data-cp="${esc(r.flag)}" title="点击复制" onclick="cp(this.dataset.cp)">${esc(r.flag)}<span class="cph">点击复制</span></div>`:''}
       <div class="pact">
+        <a href="#" onclick="event.preventDefault();pipeRename(${r.id},'${String(r.name||"").replace(/'/g,"\\'")}')">重命名</a>
         ${r.flag?`<a href="#" data-cp="${esc(r.flag)}" onclick="event.preventDefault();cp(this.dataset.cp)">复制 flag</a>`:''}
         ${r.log?`<a href="#" data-log="${esc(r.log)}" onclick="event.preventDefault();pipeLog(this.dataset.log)">运行日志</a>`:''}
         ${r.has_wp?`<a href="#" onclick="event.preventDefault();pipePreview('${esc(r.rel)}')">看 writeup</a>`:''}
