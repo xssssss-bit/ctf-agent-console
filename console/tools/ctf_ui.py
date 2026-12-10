@@ -293,7 +293,7 @@ function badge(txt,tone){ return '<span class="st '+(tone||'')+'">'+esc(txt)+'</
 
 /* ---------------- 对话 ---------------- */
 
-const PST={running:['运行中','running'],flag:['出旗','done'],submitted:['已提交','done'],
+const PST={running:['运行中','running'],flag:['本地候选','done'],submitted:['人工标记已提交','done'],
                  failed:['失败','failed'],queued:['等待调度',''],timeout:['超时','timeout']};
 function agentLabel(s){
   const names={'ctf-commander':'总指挥','ctf-web':'Web 专家','ctf-crypto':'密码学专家','ctf-misc':'综合题专家','ctf-reverse':'逆向分析专家','ctf-pwn':'二进制利用专家','recon':'侦察员','solver':'解题员','verifier':'验证员','rescue':'救援员'};
