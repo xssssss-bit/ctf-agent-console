@@ -165,7 +165,7 @@ def classify(name, text=""):
                 break
     ext = ext_hits[0][0] if ext_hits else os.path.splitext(str(name or ""))[1].lower()
     blob = (str(name or "") + " " + (text or "")[:24000]).lower()
-    if re.search(r"https?://", blob, re.I) or re.search(r"目标地址\\s*[:：]", blob):
+    if re.search(r"https?://", str(name or ""), re.I) or re.search(r"目标地址\\s*[:：]", text or ""):
         return "ctf-web", "explicit-url"
     hit, score = "ctf-misc", 0
     for agent, words in KW:
@@ -234,6 +234,7 @@ def ingest(root):
                         if not os.path.exists(t):
                             shutil.move(os.path.join(dirpath, f), t)
                 shutil.rmtree(p, ignore_errors=True)
+                _extract_nested_archives(dest)
                 dest = None
                 break
             dest = os.path.join(base, "%s-%d" % (name, i))
@@ -397,7 +398,7 @@ def _first_files(root, rel, limit=12):
     d = CTF.safe_join(root, rel)
     out = []
     for dp, _, fs in os.walk(d):
-        if os.sep + "work" in dp or os.sep + "_extracted" in dp and len(out) > limit:
+        if os.sep + "work" in dp or os.sep + "_extracted" in dp:
             continue
         for f in sorted(fs):
             p = os.path.join(dp, f)
