@@ -368,10 +368,11 @@ def run_solver(agent: str, prompt: str, model: str, timeout: int,
                 "start_new_session": os.name != "nt",
             }
             process = subprocess.Popen(cmd, **kwargs)
-            process_control.register(session, process)
+            process_key = session or f"pid:{process.pid}"
+            process_control.register(process_key, process)
             deadline = time.monotonic() + max(1, timeout)
             while process.poll() is None:
-                if process_control.is_cancelled(session):
+                if process_control.is_cancelled(process_key):
                     cancelled = True
                     break
                 if time.monotonic() >= deadline:
@@ -379,7 +380,7 @@ def run_solver(agent: str, prompt: str, model: str, timeout: int,
                     break
                 time.sleep(0.15)
             if cancelled or timed_out:
-                process_control.cancel_session(session or f"pid:{process.pid}")
+                process_control.cancel_session(process_key)
                 try:
                     process.wait(timeout=3)
                 except subprocess.TimeoutExpired:
@@ -391,7 +392,7 @@ def run_solver(agent: str, prompt: str, model: str, timeout: int,
         if timed_out:
             return None, (out[-4000:] or "[TIMEOUT]"), None
     finally:
-        process_control.unregister(session, process)
+        process_control.unregister(process_key if process is not None else session, process)
         try:
             os.unlink(out_f.name)
         except Exception:
