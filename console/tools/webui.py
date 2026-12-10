@@ -937,6 +937,9 @@ class Handler(BaseHTTPRequestHandler):
             if r.get("ok"):
                 r["auto"] = PIPE.ensure(CTF.find_root())
             return self._send(200 if r.get("ok") else 400, r)
+        if u.path == "/api/pipe/requeue":
+            result = PIPE.requeue(CTF.find_root(), body.get("id", 0))
+            return self._send(200 if result.get("ok") else 409, result)
         if u.path == "/api/pipe/mark":
             return self._send(200, PIPE.mark(body.get("id", 0), body.get("status", "submitted")))
         if u.path == "/api/run":
@@ -2937,6 +2940,14 @@ async function pipeRename(id, oldName){
   }catch(e){ toast("重命名失败："+(e.message||e),1); }
 }
 function pipeMark(id,st){ fetch('/api/pipe/mark',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:id,status:st})}).then(()=>pipeLoad()); }
+function pipeRequeue(id){
+  if(!confirm("重新读取题面和附件，重新判断题型，并清零本题重试次数？")) return;
+  jpost("/api/pipe/requeue",{id:id}).then(d=>{
+    if(!d||!d.ok){ toast((d&&d.msg)||"重新排队失败",1); return; }
+    toast(d.msg||("已重新识别："+d.agent));
+    pipeLoad();
+  }).catch(e=>toast("重新排队失败："+(e.message||e),1));
+}
 function pipeOpen(rel){ CTFEV='inbox/-'; CTFSEL=rel; CTFQ=''; if(location.hash==='#/attach'){ ctfLoad(true) } else { location.hash='#/attach'; } }
 
 /* ===================== 可视化工作流 ===================== */
@@ -3425,7 +3436,7 @@ function pipeBody(){
         <a href="#" onclick="event.preventDefault();pipeOpen('${esc(r.rel)}')">题目与附件</a>
         <a href="#" style="color:var(--bad)" onclick="event.preventDefault();pipeDel('${String(r.name||"").replace(/'/g,"&#39;")}')">删除题目</a>
         <a href="#" onclick="event.preventDefault();pipeMark(${r.id},'submitted')">人工确认平台已接受</a>
-        <a href="#" onclick="event.preventDefault();pipeMark(${r.id},'queued')">重新排队</a>
+        <a href="#" onclick="event.preventDefault();pipeRequeue(${r.id})">重新识别并排队</a>
       </div></div>`;
   };
   return `
