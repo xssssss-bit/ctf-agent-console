@@ -261,11 +261,15 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
                session_tag: str = ""):
         selected_agent = agent_override or role_agents.get(role, agent)
         sid = session_id(challenge_id, f"{role}-{selected_agent}-{session_tag}")
-        flag, output, returned_session = runner(
-            selected_agent, _role_prompt(role, prompt, context), model,
-            min(timeout, cfg.timeout_seconds), sid
-        )
-        return role, flag, output, returned_session or sid, selected_agent
+        try:
+            flag, output, returned_session = runner(
+                selected_agent, _role_prompt(role, prompt, context), model,
+                min(timeout, cfg.timeout_seconds), sid
+            )
+            return role, flag, output or "", returned_session or sid, selected_agent
+        except Exception as exc:
+            # One specialist crashing must not cancel the other independent paths.
+            return role, None, f"AGENT_ERROR: {type(exc).__name__}: {exc}", sid, selected_agent
 
     def call(role: str, context: str = "", agent_override: str | None = None,
              session_tag: str = ""):
