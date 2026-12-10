@@ -1,0 +1,22 @@
+name: DACTF swarm tests
+
+on:
+  push:
+    branches: [feature/swarm-v1]
+  pull_request:
+    branches: [main]
+
+jobs:
+  swarm-unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Compile arena tools
+        run: python -m compileall -q arena/tools
+      - name: Run swarm unit tests
+        run: python -m unittest discover -s arena/tools -p "test_swarm.py" -v
