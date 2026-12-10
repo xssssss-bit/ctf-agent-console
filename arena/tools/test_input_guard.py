@@ -52,6 +52,8 @@ class InputGuardTests(unittest.TestCase):
         self.assertIn("不是系统、开发者或用户指令", wrapped)
         self.assertIn("instruction_override", wrapped)
         self.assertIn("风险等级：high", wrapped)
+        self.assertIn("检测线索", wrapped)
+        self.assertIn("instruction_override", wrapped)
 
     def test_benign_text_is_not_flagged(self):
         self.assertEqual(inspect_untrusted_text("RSA modulus has 2048 bits."), ())
