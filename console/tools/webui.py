@@ -1952,6 +1952,61 @@ function viewDashboard(){
   </div>`;
 }
 
+let SWARM_DATA=null, SWARM_EXCEPTIONS_ONLY=false;
+function swarmRender(){
+  const root=$("swarm-root"); if(!root)return;
+  if(!SWARM_DATA){
+    root.innerHTML='<div class="empty">正在读取蜂群状态…</div>'; return;
+  }
+  const d=SWARM_DATA, c=d.counts||{}, tasks=d.tasks||[], messages=d.messages||[];
+  const shown=SWARM_EXCEPTIONS_ONLY?tasks.filter(x=>x.status==="dead"||x.last_error):tasks;
+  const rows=shown.map(x=>'<tr><td class="mono">'+esc(x.task_id)+'</td><td>'+esc(x.scope||"—")+'</td>'+
+    '<td><span class="st '+(x.status==="running"?"running":x.status==="done"?"done":x.status==="dead"?"failed":"")+'">'+esc(x.status)+'</span></td>'+
+    '<td class="num mono">'+esc(x.attempts)+' / '+esc(x.max_attempts)+'</td>'+
+    '<td class="mono">'+esc(x.updated||"—")+'</td><td class="note">'+esc(x.last_error||"—")+'</td></tr>').join("");
+  const msgs=messages.slice(0,40).map(x=>'<div class="swarm-msg"><div class="swarm-msghead"><b>'+esc(x.sender)+' → '+esc(x.recipient||"全体")+'</b>'+
+    '<span class="tag">'+esc(x.kind)+'</span><span class="spacer"></span><span class="note mono">'+esc(x.created||"")+'</span></div>'+
+    '<div class="swarm-msgbody">'+esc(x.body||"")+'</div><div class="note mono">'+esc(x.rel||"")+'</div></div>').join("");
+  root.innerHTML=
+    '<div class="stats">'+
+      '<div class="stat"><div class="k">等待调度</div><div class="v">'+(c.queued||0)+'</div><div class="hint">等待专家认领</div></div>'+
+      '<div class="stat"><div class="k">正在执行</div><div class="v">'+(c.running||0)+'</div><div class="hint">当前运行中的任务</div></div>'+
+      '<div class="stat"><div class="k">已完成</div><div class="v">'+(c.done||0)+'</div><div class="hint">队列已完成</div></div>'+
+      '<div class="stat"><div class="k">异常终止</div><div class="v">'+(c.dead||0)+'</div><div class="hint">需要人工排查</div></div>'+
+    '</div>'+
+    '<div class="card"><div class="hd"><h2>任务队列</h2><span class="spacer"></span>'+
+      '<span class="note">'+(d.db_exists?"黑板数据库已连接":"尚未发现蜂群数据库")+'</span>'+
+      '<button class="sm ghost" onclick="swarmLoad(true)">刷新</button>'+
+      '<button class="sm '+(SWARM_EXCEPTIONS_ONLY?"primary":"ghost")+'" onclick="swarmToggleExceptions()">'+(SWARM_EXCEPTIONS_ONLY?"显示全部":"只看异常")+'</button></div>'+
+      '<div class="bd flush"><div class="tablewrap"><table><thead><tr><th>任务 ID</th><th>范围</th><th>状态</th><th>尝试次数</th><th>更新时间</th><th>最后错误</th></tr></thead><tbody>'+
+      (rows||'<tr><td colspan="6"><div class="empty">'+(SWARM_EXCEPTIONS_ONLY?"当前没有异常任务":"队列暂时为空；启动 DACTF monitor 并派发题目后会显示在这里")+'</div></td></tr>')+
+      '</tbody></table></div></div></div>'+
+    '<div class="card"><div class="hd"><h2>专家协作消息</h2><span class="spacer"></span><span class="note">最近 '+messages.length+' 条 · 总计 '+(d.message_count||0)+' 条</span></div>'+
+      '<div class="bd">'+(msgs||'<div class="empty">暂时没有专家交接消息</div>')+'</div></div>'+
+    (d.db_error?'<div class="card"><div class="bd"><span class="tag failed">数据库读取异常</span> '+esc(d.db_error)+'</div></div>':'');
+}
+async function swarmLoad(silent){
+  const root=$("swarm-root"); if(!root)return;
+  const relInput=$("swarm-rel"), relValue=relInput?relInput.value.trim():"";
+  try{
+    const d=await jget("/api/swarm/state"+(relValue?"?rel="+encodeURIComponent(relValue):""));
+    SWARM_DATA=d; swarmRender();
+    const stamp=$("swarm-updated"); if(stamp)stamp.textContent="最近刷新："+new Date().toLocaleTimeString("zh-CN",{hour12:false});
+  }catch(e){
+    if(root)root.innerHTML='<div class="empty">读取蜂群状态失败：'+esc(e.message)+'</div>';
+    if(!silent)toast("蜂群状态读取失败",1);
+  }
+}
+function swarmToggleExceptions(){SWARM_EXCEPTIONS_ONLY=!SWARM_EXCEPTIONS_ONLY;swarmRender();}
+function viewSwarm(){
+  setTimeout(()=>swarmLoad(true),0);
+  return '<div class="card"><div class="bd"><div class="row">'+
+    '<label for="swarm-rel">题目范围</label><input id="swarm-rel" placeholder="留空查看全部；也可输入题目相对路径或 task_id" style="flex:1;min-width:220px">'+
+    '<button class="primary" onclick="swarmLoad(false)">应用筛选</button><span class="note" id="swarm-updated">等待刷新</span></div>'+
+    '<div class="note" style="margin-top:8px">只读监控：本页不会启动 Agent、访问比赛平台或提交 Flag。</div></div></div>'+
+    '<div id="swarm-root"><div class="empty">正在读取蜂群状态…</div></div>';
+}
+
 function viewRoles(){
   return '<div class="roles">'+S.agents.map((a,i)=>`<div class="role">
     <div class="top"><div class="av">${i+1}</div>
@@ -2150,7 +2205,7 @@ function viewSettings(){
     </div></div>`;
 }
 
-const ROUTES={flow:["工作流","/flow",viewFlow],dashboard:["概览","/dashboard",viewDashboard],experts:["专家","/experts",viewExperts],pipe:["流水线","/pipe",viewPipe],
+const ROUTES={flow:["工作流","/flow",viewFlow],dashboard:["概览","/dashboard",viewDashboard],swarm:["蜂群指挥中心","/swarm",viewSwarm],experts:["专家","/experts",viewExperts],pipe:["流水线","/pipe",viewPipe],
   roles:["角色","/roles",viewRoles],runs:["任务","/runs",viewRuns],
   evidence:["证据","/evidence",viewEvidence],console:["执行","/console",viewConsole],
   usage:["用量","/usage",viewUsage],
@@ -2201,6 +2256,7 @@ function route(){
     else if(h==="chat"){ if(typeof psessRefresh==="function") psessRefresh(); }
     else if(h==="usage"){ loadUsage(true); }
     else if(h==="experts"){ loadExperts(true); }
+    else if(h==="swarm"){ swarmLoad(true); }
     return;
   }
   if(h==="flow"){ FLOWT=0; flowTick(); }
@@ -2224,6 +2280,7 @@ function route(){
   if(keep) keepY(keep);
 }
 window.addEventListener("hashchange",route);
+setInterval(function(){ if(CTPAGE==="swarm") swarmLoad(true); },5000);
 
 async function jget(u){const r=await fetch(u);return r.json()}
 async function jpost(u,b){const r=await fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b||{})});return r.json()}
