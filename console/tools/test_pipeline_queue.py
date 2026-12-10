@@ -28,6 +28,12 @@ class PipelineQueueSafetyTests(unittest.TestCase):
         pipeline.CTF.DB = self.old_db
         self.tmp.cleanup()
 
+    def test_db_session_closes_connection(self):
+        with pipeline.db_session() as con:
+            con.execute("SELECT 1")
+        with self.assertRaises(Exception):
+            con.execute("SELECT 1")
+
     def test_claim_is_single_winner(self):
         barrier = threading.Barrier(2)
         claimed = []
