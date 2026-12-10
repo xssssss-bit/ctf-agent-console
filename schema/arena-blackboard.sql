@@ -25,3 +25,17 @@ CREATE TABLE sqlite_sequence(name,seq);
 CREATE INDEX idx_attempts_rel ON attempts(rel);
 
 CREATE INDEX idx_facts_topic ON facts(topic);
+
+-- DACTF source-linked evidence ledger
+CREATE TABLE evidence (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  rel TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  source TEXT NOT NULL,
+  summary TEXT NOT NULL,
+  confidence REAL DEFAULT 0.5,
+  worker TEXT DEFAULT '',
+  created TEXT NOT NULL,
+  UNIQUE(rel, kind, source, summary)
+);
+CREATE INDEX idx_evidence_rel ON evidence(rel);
