@@ -639,11 +639,11 @@ def _clean_flag(cand):
     if not m:
         return ""
     raw_pre = m.group(1)
-    pre = PREFIX_CASE.get(raw_pre.lower())
-    if pre is None:
-        pre = raw_pre if raw_pre.lower() not in ("flag",) else "flag"
+    prefix_case = {"flag": "flag", "picoctf": "picoCTF", "ctf": "CTF",
+                   "htb": "HTB", "uiuctf": "uiuctf"}
+    pre = prefix_case.get(raw_pre.lower(), raw_pre)
     body = m.group(2)
-    if any(b in body for b in FLAG_BAD):
+    if any(ch.isspace() or ord(ch) < 32 for ch in body):
         return ""
     if len(body) < 3:
         return ""
