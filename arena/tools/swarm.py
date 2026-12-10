@@ -433,6 +433,11 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
                                    extract_evidence("\\n".join(transcript)), routed_agents,
                                    tuple(failed_agents), dag)
 
+    # Future completion order is nondeterministic; normalize to configured role order
+    # so candidate review, audit transcripts, and verifier routing are reproducible.
+    solver_order = {role: index for index, role in enumerate(solver_roles)}
+    solver_results.sort(key=lambda item: solver_order.get(item[0], len(solver_order)))
+
     candidates: list[tuple[str, str, str]] = []
     solver_outputs: list[str] = []
     solver_output_by_role: dict[str, str] = {}
