@@ -7,8 +7,8 @@
 在 Windows PowerShell 中：
 
 ```powershell
-git clone https://github.com/xssssss-bit/ctf-agent-console.git
-cd ctf-agent-console
+git clone https://github.com/xssssss-bit/ctf-智能体-console.git
+cd ctf-智能体-console
 git fetch origin
 git checkout feature/swarm-v1
 git pull
@@ -48,7 +48,7 @@ cd arena
 python tools\swarm_demo.py
 ```
 
-这个演示使用模拟 Agent 和合成题目，只写入本地 `.cf_blackboard.db`：
+这个演示使用模拟智能体 和合成题目，只写入本地 `.cf_blackboard.db`：
 - 创建 queued / running / done 三种示例队列状态；
 - 模拟 RECON → 并行 Solver → Verifier 的阶段交接；
 - 不调用 OpenCode、不访问网络、不登录比赛平台、不提交 Flag。
@@ -57,12 +57,12 @@ python tools\swarm_demo.py
 
 ## 4. 先验收控制台页面
 
-- 打开「蜂群指挥中心」，页面应正常显示四种队列计数、任务队列表和 Agent 协作消息。
+- 打开「蜂群指挥中心」，页面应正常显示四种队列计数、任务队列表和 智能体协作消息。
 - 尚未运行 monitor 时，显示数据库尚未生成或没有任务是正常现象。
 - 页面右上方可输入题目相对路径过滤。
 - 点击刷新，观察接口是否返回状态。
 - 浏览器开发者工具 Network 中，`GET /api/swarm/state` 应返回 JSON。
-- 这个页面是只读监控，不会启动 Agent、扫描平台或提交答案。
+- 这个页面是只读监控，不会启动智能体、扫描平台或提交答案。
 
 ## 5. 自动化测试（建议先执行）
 
@@ -83,7 +83,7 @@ GitHub Actions 对应工作流也会执行编译、蜂群单元测试和压缩�
 - 异构模型参数可选：`--solver-models`、`--verifier-model`、`--rescue-model`；所有模型名必须是本机 OpenCode 已配置的 `provider/model`。
 - 真正启动 monitor 还需要你自己的授权平台账号与赛事配置；不要在不知道平台地址、赛事规则和授权范围时启动在线轮询。
 - 默认不自动提交。不要添加 `--auto-submit`，除非赛事规则明确允许并且你已确认题目范围。
-- 当前 Agent shell 仍可能继承宿主机用户权限；本分支尚未完成 Docker 执行沙箱。建议先在专用虚拟机或隔离环境中测试，不要在含个人资料和重要凭据的主力环境里运行。
+- 当前 智能体命令行进程 仍可能继承宿主机用户权限；本分支尚未完成 Docker 执行沙箱。建议先在专用虚拟机或隔离环境中测试，不要在含个人资料和重要凭据的主力环境里运行。
 
 ## 当前已完成 / 尚未完成
 
