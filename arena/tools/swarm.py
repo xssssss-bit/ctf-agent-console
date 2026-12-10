@@ -145,8 +145,7 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
     if not candidates and cfg.enable_rescue and len(roles) + 2 <= cfg.max_roles:
         rescue_flag, rescue = call("rescue", (recon + "\n" + solve)[-16000:])
         if rescue_flag:
-            candidates.append(rescue)
-            candidates[-1] = rescue_flag
+            candidates.append(rescue_flag)
             solve = rescue
 
     if not candidates:
