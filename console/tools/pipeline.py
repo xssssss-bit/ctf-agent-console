@@ -1089,8 +1089,9 @@ def _worker(root, generation=None):
             time.sleep(2.0)
             continue
         owner = "pipeline-%s" % os.getpid()
-        board = _swarm_blackboard(root)
+        board = None
         try:
+            board = _swarm_blackboard(root)
             # Re-read challenge evidence on every retry. A stale persisted
             # category must never dictate the next attempt.
             agent, why, _names, _statement = _classify_challenge(root, row["rel"], row["name"])
@@ -1114,7 +1115,8 @@ def _worker(root, generation=None):
             run_one(root, row)
         except Exception as e:
             try:
-                board.fail_task(str(row["rel"]), owner, str(e)[:200])
+                if board is not None:
+                    board.fail_task(str(row["rel"]), owner, str(e)[:200])
             except Exception:
                 pass
             with db_session() as c:
@@ -1418,6 +1420,46 @@ def state(root):
                        "running": sum(1 for r in rows if r["status"] == "running"),
                        "flag": sum(1 for r in rows if r["status"] == "flag"),
                        "failed": sum(1 for r in rows if r["status"] == "failed")}}
+
+
+def requeue(root, key):
+    """Explicitly retry a failed/skipped task: reclassify and reset both queue budgets."""
+    with db_session() as c:
+        if isinstance(key, str) and not key.isdigit():
+            rec = c.execute("SELECT * FROM queue WHERE name=?", (key,)).fetchone()
+        else:
+            try:
+                rec = c.execute("SELECT * FROM queue WHERE id=?", (int(key),)).fetchone()
+            except (TypeError, ValueError):
+                rec = None
+        if not rec:
+            return {"ok": False, "msg": "找不到这道题"}
+        row = dict(rec)
+        if row["status"] == "running":
+            return {"ok": False, "msg": "题目仍在执行，不能重复排队"}
+    try:
+        agent, why, _names, _statement = _classify_challenge(root, row["rel"], row["name"])
+        board = _swarm_blackboard(root)
+        current = board.task_status(str(row["rel"]))
+        if current and current.get("status") == "running":
+            return {"ok": False, "msg": "蜂群黑板仍有执行中的认领，暂不重排，避免同题双跑"}
+        payload = {"name": row["name"], "rel": row["rel"],
+                   "agent": agent, "source": "pipeline"}
+        if hasattr(board, "refresh_task_payload"):
+            board.refresh_task_payload(str(row["rel"]), payload,
+                                       max_attempts=int(row.get("max_attempts") or 3),
+                                       reset_attempts=True)
+        else:
+            board.enqueue_task(str(row["rel"]), str(row["rel"]), payload,
+                               max_attempts=int(row.get("max_attempts") or 3))
+        with db_session() as c:
+            c.execute("UPDATE queue SET status='queued',agent=?,attempts=0,flag='',"
+                      "started=NULL,finished=NULL,session='',note=? WHERE id=?",
+                      (agent, "人工重新排队 · 重新识别：" + why, row["id"]))
+        return {"ok": True, "id": row["id"], "agent": agent,
+                "attempts": 0, "msg": "已重新识别并排队：" + agent}
+    except Exception as exc:
+        return {"ok": False, "msg": "重新排队失败：" + str(exc)[:180]}
 
 
 def mark(row_id, status):
