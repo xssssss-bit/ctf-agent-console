@@ -941,6 +941,9 @@ class Handler(BaseHTTPRequestHandler):
             result = PIPE.requeue(CTF.find_root(), body.get("id", 0))
             return self._send(200 if result.get("ok") else 409, result)
         if u.path == "/api/pipe/mark":
+            if body.get("status", "submitted") == "queued":
+                result = PIPE.requeue(CTF.find_root(), body.get("id", 0))
+                return self._send(200 if result.get("ok") else 409, result)
             return self._send(200, PIPE.mark(body.get("id", 0), body.get("status", "submitted")))
         if u.path == "/api/run":
             ok, msg = start_action(body.get("action", ""))
