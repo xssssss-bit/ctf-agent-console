@@ -5,7 +5,7 @@
 
 ## DACTF 蜂群指挥中心（feature/swarm-v1）
 
-- 左侧「CTF 工作台 → 蜂群指挥中心」查看 SQLite 持久化队列、排队/运行/完成/失败数量，以及 Agent 之间的 Recon / Solver / Verifier / Rescue 交接消息。
+- 左侧「CTF 工作台 → 蜂群指挥中心」查看 SQLite 持久化队列、等待调度、正在执行、已完成、失败终止数量，以及 Agent 之间的 侦察员 / 解题员 / 验证员 / 救援员 交接消息。
 - 支持按题目相对路径过滤消息；该页为只读监控，不会触发扫描、运行 Agent 或提交 Flag。
 - 数据库来自蜂群运行目录的 `.cf_blackboard.db`。只有在 DACTF monitor 已启动并实际派发任务后，才会出现对应队列和交接数据；空白不代表程序故障。
 - 页面 API：`GET /api/swarm/state`（可选 `?rel=题目相对路径`），以只读 SQLite 方式读取状态，不返回 `solved.flag` 字段。
@@ -23,10 +23,10 @@
 | 路由 | 干什么 |
 |---|---|
 | `#/dashboard` | 任务用时、并发重叠、最近任务板 |
-| `#/chat` | **和 agent 对话**：选会话 / 新建会话 / 选 agent 与模型 / 带附件发问 / 实时输出 |
+| `#/chat` | **与智能体对话**：选会话 / 新建会话 / 选择智能体与模型 / 带附件发问 / 实时输出 |
 | `#/attach` | **题目与附件**：73 题列表（搜索、已解/未解筛选）、每题附件表（大小/来源/SHA256）、拖拽上传、下载、送进对话、**flag 登记** |
 | `#/bb` | **共享黑板**：facts / attempts / solved 三列，可直接写入 |
-| `#/swarm` | **蜂群指挥中心**：队列状态、Agent 交接消息；当前页面每 5 秒自动刷新，纯只读 |
+| `#/swarm` | **蜂群指挥中心**：队列状态、智能体交接消息；当前页面每 5 秒自动刷新，纯只读 |
 | `#/roles` `#/runs` `#/evidence` `#/console` `#/settings` | 角色卡、任务板、证据预览、一键派单、模型与 Key |
 
 ## 数据落在哪
@@ -37,7 +37,7 @@
 | 附件登记 | `<控制台>\.console.db` → `attachments(rel,name,path,size,sha,origin)` |
 | flag 登记 | 同库 `flags(rel,seq,title,flag,status,source,worker)`，同时写 `<题>/flag.txt`（不带换行） |
 | 对话 | 同库 `chats` / `messages`（网页历史，不污染 opencode 自己的库） |
-| 黑板 | **现场根** `.cf_blackboard.db`，表结构与 `tools/blackboard.py` 完全一致 → agent 立即可见 |
+| 黑板 | **现场根** `.cf_blackboard.db`，表结构与 `tools/blackboard.py` 完全一致 → 智能体立即可见 |
 | 上传的附件 | `<题>/files/_upload/<原名>`，重名自动 `-1` |
 | 跑 agent 的日志 | 网页内 `JOB.lines`；opencode 侧仍写自己的 `logs/<session>` |
 
@@ -58,7 +58,7 @@ opencode-cli.exe run --session <ses_web_…> --agent ctf-commander --model <当�
 ## 两种 flag 语义（别混）
 
 - 题目的 `flag.txt` 存在 = **本地有答案**（`status=found`），界面算「已解」。
-- 你登记并选「已验证 / 已提交」= 同时写 `flags` 表 + 黑板 `solved` 表 → 派单时主控会跳过它。
+- 你登记并选「已验证 / 已提交」= 同时写 `flags` 表 + 黑板 `solved` 表 → 派单时主控会跳过该题。
 
 `task.json` 里的 `solved` 是**抓取当时的平台快照**（全 false），不当作真相；所以「已解 34/73」按 `flag.txt` 算。
 
@@ -98,15 +98,15 @@ POST /api/run | /api/stop | /api/key*   考核工程派单与 Key
 比赛时的最短路径：**你只负责把附件丢进一个文件夹，剩下交给它**。
 
 ```
-下载附件 → 丢进 INBOX → 自动认领分类 → 派领域 agent（独立会话）
-        → 出 flag 写进该题 flag.txt → 绑定到题目 + 黑板记账 → 生成 writeup.md → 你去平台提交
+下载附件 → 丢进 INBOX → 自动认领分类 → 派发给对应领域专家（独立会话）
+        → 发现答案后写入该题 flag.txt → 绑定到题目 + 黑板记账 → 生成 writeup.md → 你去平台提交
 ```
 
 ### 用法
 1. 打开 `#/pipe`，页面会显示当前监听的 INBOX 路径（默认 `<现场根>\inbox`，可在 `console.json` 里改）。
 2. 把 **题目目录 / zip / 单个附件** 丢进这个文件夹（子目录名随意）。
-3. 点「立即扫描」或直接「启动流水线」（1–8 并发槽），智能体按 `queued → running → flag/failed` 流转。
-4. 出旗后点「看 writeup」复核，点「题目与附件」回到该题详情核对 flag，确认无误后去平台提交，回来点「标记已提交」。
+3. 点「立即扫描」或直接「启动流水线」（1–8 并发槽），任务按 `queued → running → flag/failed` 状态流转。
+4. 发现答案后点击「看 writeup」复核，点「题目与附件」回到该题详情核对 flag，确认无误后去平台提交，回来点「标记已提交」。
 
 ### 它做了什么（`tools/pipeline.py`）
 | 步骤 | 实现 |
@@ -117,11 +117,11 @@ POST /api/run | /api/stop | /api/key*   考核工程派单与 Key
 | 隔离 | 每题一个独立 session；prompt 明令只在本题目录内工作，不许 grep 别的题目录（防抄错 flag） |
 | 取旗 | 先信 `flag.txt`（agent 亲手写），再用日志兜底；模板串（`flag{%d}`）与「其他题已存在的 flag」一律拒绝 |
 | 绑定 | `ctfdata.set_flag()` 写 `flag.txt` + `flags` 表；`blackboard attempts` 记一条尝试 |
-| 出 WP | `writeup.md`：元信息 / 结论 / 附件表（含 SHA） / agent 原始输出 / 待人工确认清单 |
+| 出 WP | `writeup.md`：元信息 / 结论 / 附件表（含 SHA） / 智能体原始输出 / 待人工确认清单 |
 
 ### 状态与观察
 - 队列落 `.console.db` 的 `queue` 表（`status ∈ queued|running|flag|failed|submitted|skipped`，含 `session/attempts/started/finished/note`）。
-- 日志逐题一份：`<现场根>\logs\pipe\<题名>-<会话尾6>.log`，原始 stdout/stderr 全留（含 agent 的每次读写）。
+- 日志逐题一份：`<现场根>\logs\pipe\<题名>-<会话尾6>.log`，原始 stdout/stderr 全留（含 智能体的每次读写）。
 - 页面每 3 秒轮询 `/api/pipe/state`，实时看排队/执行/出旗/失败。
 
 ### 实测（本机，真模型）
