@@ -1026,6 +1026,50 @@ def stop():
     return {"ok": True, "msg": "已发停止信号"}
 
 
+def rename_row(root, key, new_name):
+    """Rename visible title only; keep rel/task_id, files, flags and running process unchanged."""
+    title = str(new_name or "").strip()
+    if not title:
+        return {"ok": False, "msg": "题目名称不能为空"}
+    if len(title) > 80 or any(ord(ch) < 32 for ch in title):
+        return {"ok": False, "msg": "题目名称不能超过 80 个字符或包含控制字符"}
+    if title in (".", "..") or any(ch in title for ch in ("/", "\\", ":", "\x00")):
+        return {"ok": False, "msg": "题目名称不能包含路径或特殊分隔符"}
+    with db_session() as c:
+        if str(key).isdigit():
+            row = c.execute("SELECT * FROM queue WHERE id=?", (int(key),)).fetchone()
+        else:
+            row = c.execute("SELECT * FROM queue WHERE name=?", (str(key),)).fetchone()
+        if not row:
+            return {"ok": False, "msg": "找不到这道题"}
+        row = dict(row)
+        if c.execute("SELECT 1 FROM queue WHERE name=? AND id<>?", (title, row["id"])).fetchone():
+            return {"ok": False, "msg": "已经有同名题目，请换一个名称"}
+        c.execute("UPDATE queue SET name=? WHERE id=?", (title, row["id"]))
+    # Best-effort update of the durable task label; task identity is unchanged.
+    try:
+        board_path = os.path.join(CTF.app_dir(root), ".cf_blackboard.db")
+        if os.path.isfile(board_path):
+            conn = sqlite3.connect(board_path, timeout=3)
+            try:
+                rec = conn.execute("SELECT payload FROM swarm_tasks WHERE task_id=?", (str(row["rel"]),)).fetchone()
+                if rec:
+                    try:
+                        payload = json.loads(rec[0] or "{}")
+                    except Exception:
+                        payload = {}
+                    payload["name"] = title
+                    conn.execute("UPDATE swarm_tasks SET payload=?,updated=? WHERE task_id=?",
+                                 (json.dumps(payload, ensure_ascii=False), time.time(), str(row["rel"])))
+                    conn.commit()
+            finally:
+                conn.close()
+    except Exception:
+        pass
+    return {"ok": True, "id": row["id"], "rel": row["rel"], "name": title,
+            "previous_name": row["name"], "running": row["status"] == "running"}
+
+
 def delete_row(root, key, purge=False, keep_files=False):
     """删队列行；默认把题目录移到 _trash（可恢复），purge=True 彻底删，keep_files=True 只删记录。"""
     c = db()
