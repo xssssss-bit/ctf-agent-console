@@ -833,9 +833,14 @@ def run_one(root, row):
     row["finished"] = fin
     row["note"] = note
     _write_wp(root, row, flag, out, code, secs, log_path)
+    # Keep the local queue and durable swarm queue in lockstep: a failed
+    # attempt is re-queued while budget remains, otherwise it becomes terminal.
+    queue_status = status
+    if not flag and int(row.get("attempts", 0)) < int(row.get("max_attempts", 3)):
+        queue_status = "queued"
     with db_session() as c:
         c.execute("UPDATE queue SET status=?, flag=?, finished=?, note=?, suspect=?, suspect_reason=? WHERE id=?",
-                  (status, flag or "", fin, note, sus, sus_why, row["id"]))
+                  (queue_status, flag or "", fin, note, sus, sus_why, row["id"]))
     try:
         owner = "pipeline-%s" % os.getpid()
         if flag:
