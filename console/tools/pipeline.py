@@ -19,6 +19,7 @@ import threading
 import subprocess
 import collections
 import traps
+import archive_safety
 
 import ctfdata as CTF
 
@@ -136,39 +137,8 @@ def classify(name, text=""):
 
 
 def _unpack(path, dest):
-    """解压到 dest/_extracted，防 zip slip。返回解出的文件数。"""
-    out = os.path.join(dest, "_extracted")
-    try:
-        os.makedirs(out, exist_ok=True)
-        n = 0
-        if zipfile.is_zipfile(path):
-            with zipfile.ZipFile(path) as z:
-                for info in z.infolist():
-                    tgt = os.path.abspath(os.path.join(out, info.filename))
-                    if not tgt.startswith(os.path.abspath(out) + os.sep):
-                        continue
-                    if info.is_dir():
-                        os.makedirs(tgt, exist_ok=True)
-                        continue
-                    os.makedirs(os.path.dirname(tgt), exist_ok=True)
-                    with z.open(info) as src, open(tgt, "wb") as dst:
-                        shutil.copyfileobj(src, dst)
-                    n += 1
-        elif tarfile.is_tarfile(path):
-            with tarfile.open(path) as t:
-                for m in t.getmembers():
-                    if not m.isfile():
-                        continue
-                    tgt = os.path.abspath(os.path.join(out, m.name))
-                    if not tgt.startswith(os.path.abspath(out) + os.sep):
-                        continue
-                    os.makedirs(os.path.dirname(tgt), exist_ok=True)
-                    with t.extractfile(m) as src, open(tgt, "wb") as dst:
-                        shutil.copyfileobj(src, dst)
-                    n += 1
-        return n
-    except Exception:
-        return 0
+    """Bounded safe extraction; rejected archives return zero files."""
+    return archive_safety.safe_unpack(path, dest)
 
 
 def ingest(root):
