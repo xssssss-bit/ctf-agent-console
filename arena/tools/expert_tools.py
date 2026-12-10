@@ -33,9 +33,20 @@ ROLES = {
 }
 PUBLIC_TOOLS = ("list_files", "file_info", "sha256", "strings", "search_text")
 
+try:
+    from .tool_plugins import ToolRegistry
+except ImportError:
+    from tool_plugins import ToolRegistry
+
+PLUGIN_REGISTRY = ToolRegistry(ROLES)
+PLUGIN_REGISTRY.load_directory(Path(__file__).resolve().parent / "plugins")
+
+
+
 
 def tool_catalog(role: str, workspace: str = "") -> str:
-    allowed = ROLES.get(str(role).lower(), ())
+    role = str(role).lower()
+    allowed = tuple(ROLES.get(role, ())) + PLUGIN_REGISTRY.names_for(role)
     if not allowed:
         return "本角色没有注册工具。"
     workspace_arg = '"' + workspace.replace('"', '') + '"' if workspace else '"<题目目录绝对路径>"'
@@ -117,6 +128,16 @@ def run_tool(workspace: str, role: str, tool: str, path: str = ".", query: str =
              min_length: int = 4, limit: int = 200, encoding: str = "base64") -> dict:
     role = str(role).lower()
     tool = str(tool).lower()
+    plugin = PLUGIN_REGISTRY.get(tool)
+    if plugin is not None:
+        if role not in plugin.roles:
+            raise PermissionError(f"{tool!r} is not allowed for role {role!r}")
+        target = _rooted(workspace, path)
+        if target.is_file() and target.stat().st_size > MAX_FILE_BYTES:
+            raise ValueError(f"file exceeds {MAX_FILE_BYTES} byte plugin read limit")
+        result = plugin.handler(target, query=query, min_length=min_length,
+                                limit=limit, encoding=encoding)
+        return {"tool": tool, "path": str(path), "plugin": True, "result": result}
     allowed = ROLES.get(role, ())
     if tool not in allowed:
         raise PermissionError(f"{tool!r} is not allowed for role {role!r}")
