@@ -1433,6 +1433,14 @@ def verdict(root, key, v, note=""):
 
 
 def state(root):
+    active_threads = [t for t in PIPE.get("threads", []) if t.is_alive()]
+    # If the dispatcher died, do not leave a task looking actively running.
+    # Durable lease recovery remains conservative and waits for expiry.
+    if not active_threads:
+        try:
+            rescue(root)
+        except Exception:
+            pass
     with db_session() as c:
         rows = [dict(r) for r in c.execute("SELECT * FROM queue ORDER BY id DESC LIMIT 200")]
     lp = os.path.join(root, "logs", "pipe")
@@ -1470,6 +1478,7 @@ def state(root):
 
     nowts = time.time()
     for r in rows:
+        r["orphaned"] = bool(r.get("status") == "running" and not active_threads)
         el = None
         if r.get("started"):
             a = _secs(r["started"])
@@ -1478,7 +1487,11 @@ def state(root):
                 el = int((end or nowts) - a)
         st = r.get("status")
         bud = _budget(r.get("agent"))
-        if st == "running" and el is not None:
+        if st == "running" and r["orphaned"]:
+            r["prog"] = {"el": el or 0, "budget": bud, "pct": 100,
+                         "eta": 0, "over": True, "wait": False, "fail": True,
+                         "orphaned": True}
+        elif st == "running" and el is not None:
             pct = int(round(min(100.0, el * 100.0 / bud)))
             r["prog"] = {"el": el, "budget": bud, "pct": pct,
                          "eta": max(0, bud - el), "over": el > bud, "wait": False, "fail": False}
@@ -1496,13 +1509,13 @@ def state(root):
         pend = [n for n in os.listdir(ib) if not n.startswith(".")]
     except Exception:
         pend = []
-    active_threads = [t for t in PIPE.get("threads", []) if t.is_alive()]
     with LOCK:
         PIPE["threads"] = active_threads
     return {"ok": True, "running": bool(active_threads), "active_workers": len(active_threads), "slots": PIPE["slots"],
             "inbox": ib, "pending": pend, "queue": rows, "live": live_state(),
             "counts": {"queued": sum(1 for r in rows if r["status"] == "queued"),
-                       "running": sum(1 for r in rows if r["status"] == "running"),
+                       "running": sum(1 for r in rows if r["status"] == "running" and not r.get("orphaned")),
+                       "orphaned": sum(1 for r in rows if r.get("orphaned")),
                        "flag": sum(1 for r in rows if r["status"] == "flag"),
                        "failed": sum(1 for r in rows if r["status"] == "failed")}}
 
