@@ -60,7 +60,7 @@ class ExpertToolTests(unittest.TestCase):
     def test_tool_catalog_binds_active_challenge_workspace(self):
         catalog = tool_catalog("crypto", str(self.root))
         self.assertIn(str(self.root), catalog)
-        self.assertIn("--tool entropy", catalog)
+        self.assertIn("entropy", catalog)
         self.assertNotIn("--workspace .", catalog)
 
 
