@@ -574,4 +574,50 @@ if(!CTF) ctfLoad();
 </script>
 """
 
+
+CSS += r"""
+.swarm-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.swarm-stat{border:1px solid var(--bd);border-radius:12px;padding:14px;background:var(--bg1)}
+.swarm-stat .n{font:650 24px var(--mono);margin-top:6px;color:var(--t0)}
+.swarm-columns{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(320px,.85fr);gap:14px;align-items:start}
+.swarm-table{width:100%;border-collapse:collapse;font-size:12px}
+.swarm-table th,.swarm-table td{padding:9px 8px;border-bottom:1px solid var(--bd);text-align:left;vertical-align:top}
+.swarm-table th{color:var(--t2);font-weight:600}
+.swarm-msg{padding:10px 0;border-bottom:1px solid var(--bd);font-size:12px;line-height:1.65}
+.swarm-msg:last-child{border-bottom:0}
+.swarm-msg .meta{font-size:10.5px;color:var(--t3);margin-bottom:4px}
+.swarm-empty{padding:24px 8px;text-align:center;color:var(--t3);font-size:12px}
+.swarm-filter{min-width:240px;max-width:420px}
+@media(max-width:900px){.swarm-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.swarm-columns{grid-template-columns:1fr}}
+"""
+function viewSwarm(){
+  setTimeout(swarmLoad,0);
+  return '<div class="card"><div class="hd"><div><h2>蜂群指挥中心</h2><div class="note">任务队列 · Agent 交接 · 独立验证 · Rescue 复盘</div></div><span class="spacer"></span><input id="swarmRel" class="swarm-filter" placeholder="按题目路径过滤（可留空）"><button class="primary mini" onclick="swarmLoad()">刷新</button></div><div class="bd"><div class="note">只读监控面板，不会启动扫描或提交 Flag。队列数据来自本机 .cf_blackboard.db。</div></div></div><div id="swarmBody" style="margin-top:14px"><div class="card"><div class="swarm-empty">正在读取蜂群状态…</div></div></div>';
+}
+async function swarmLoad(){
+  const el=document.getElementById('swarmBody'); if(!el)return;
+  const relv=(document.getElementById('swarmRel')?.value||'').trim();
+  let d;
+  try{d=await jget('/api/swarm/state'+(relv?'?rel='+encodeURIComponent(relv):''));}
+  catch(e){el.innerHTML='<div class="card"><div class="bd">读取失败：'+esc(e)+'</div></div>';return;}
+  const counts=d.counts||{};
+  const stat=(k,label)=>'<div class="swarm-stat"><div class="note">'+label+'</div><div class="n">'+Number(counts[k]||0)+'</div></div>';
+  const status=s=>'<span class="st '+esc(s||'')+'">'+esc(s||'unknown')+'</span>';
+  const tasks=d.tasks||[], msgs=d.messages||[];
+  const taskRows=tasks.length?tasks.map(t=>'<tr><td class="mono">'+esc(t.task_id)+'</td><td>'+esc(t.scope)+'</td><td>'+status(t.status)+'</td><td class="mono">'+esc(t.attempts)+' / '+esc(t.max_attempts)+'</td><td>'+esc(t.owner||'—')+'</td><td>'+esc(t.last_error||'—')+'</td></tr>').join(''):'<tr><td colspan="6"><div class="swarm-empty">暂无持久化任务。启动 monitor 并投递授权题目后，这里会出现队列。</div></td></tr>';
+  const messageRows=msgs.length?msgs.map(m=>'<div class="swarm-msg"><div class="meta">#'+esc(m.id)+' · '+esc(m.rel)+' · '+esc(m.kind)+' · '+esc(m.sender)+' → '+esc(m.recipient)+' · '+esc(new Date(Number(m.created)*1000).toLocaleString())+'</div><div>'+esc(m.body)+'</div></div>').join(''):'<div class="swarm-empty">暂无 Agent 交接消息。</div>';
+  const err=d.db_error?'<div class="note" style="color:var(--danger)">数据库读取提示：'+esc(d.db_error)+'</div>':'';
+  el.innerHTML='<div class="swarm-grid">'+stat('queued','排队中')+stat('running','运行中')+stat('done','已完成')+stat('dead','失败终止')+'</div>'+
+    '<div class="swarm-columns"><div class="card"><div class="hd"><h2>持久化任务队列</h2><span class="spacer"></span><span class="note">'+tasks.length+' 条</span></div><div class="bd" style="overflow:auto"><table class="swarm-table"><thead><tr><th>Task</th><th>Scope</th><th>状态</th><th>尝试</th><th>租约持有者</th><th>最近错误</th></tr></thead><tbody>'+taskRows+'</tbody></table>'+err+'</div></div>'+
+    '<div class="card"><div class="hd"><h2>Agent 协作消息</h2><span class="spacer"></span><span class="note">'+msgs.length+' 条最近消息</span></div><div class="bd" style="max-height:650px;overflow:auto">'+messageRows+'</div></div></div>'+
+    '<div class="note" style="margin-top:10px">数据库：'+esc(d.db_path||'未定位')+' · '+(d.db_exists?'已连接':'尚未生成')+' · 累计消息 '+Number(d.message_count||0)+'</div>';
+}
+Object.assign(ROUTES,{swarm:["蜂群指挥中心","/users",viewSwarm]});
+const _swarmRoute=route;
+route=function(){
+  _swarmRoute.apply(null,arguments);
+  const h=(location.hash||'').replace(/^#\//,'').split('?')[0]||'dashboard';
+  if(h==='swarm') swarmLoad();
+};
+
 BLOCK = CSS + JS
