@@ -87,6 +87,8 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
     to a platform. A flag is returned only when the verifier explicitly approves.
     """
     cfg = config or SwarmConfig(timeout_seconds=timeout)
+    if cfg.max_roles < 3:
+        raise ValueError("max_roles must allow recon, solver and verifier")
     roles: list[str] = []
     transcript: list[str] = []
     last_session: Optional[str] = None
@@ -106,7 +108,7 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
     _, recon = call("recon")
     candidate, solve = call("solver", recon[-12000:])
     if not candidate:
-        if cfg.enable_rescue and len(roles) < cfg.max_roles:
+        if cfg.enable_rescue and len(roles) + 2 <= cfg.max_roles:
             rescue_flag, rescue = call("rescue", (recon + "\n" + solve)[-16000:])
             candidate = rescue_flag
             solve = rescue
