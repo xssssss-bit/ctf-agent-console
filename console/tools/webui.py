@@ -3423,8 +3423,8 @@ function pipeBody(){
             <div class="nameline" onclick="event.stopPropagation()"><span class="note">题名（可选）</span>
               <input id="pname" placeholder="留空 = 用附件名当题名；附件名和题目名不一样时，在这里填题目名" style="flex:1">
             </div>
-            <div class="nameline" onclick="event.stopPropagation()"><span class="note">目标地址</span>
-              <input id="purl" placeholder="WEB 题填 http://…；静态题留空" style="flex:1">
+            <div class="nameline" onclick="event.stopPropagation()"><span class="note">Web 题地址</span>
+              <input id="purl" placeholder="https://example.com/challenge（仅填写你有权测试的靶场地址）" style="flex:1">
             </div>
             <div class="nameline" style="align-items:flex-start" onclick="event.stopPropagation()"><span class="note" style="padding-top:6px">提示</span>
               <textarea id="phint" rows="2" placeholder="出题人给的提示、你已知的线索、要它先试什么（会写进题目.md，prompt 里优先按它想）" style="flex:1;resize:vertical"></textarea>
@@ -3441,7 +3441,7 @@ function pipeBody(){
           </div>
           <div class="rowbtns">
             <button class="primary" onclick="pipeStart()">启动流水线</button>
-            <button onclick="pipeNew()">只建题（不用附件）</button>
+            <button onclick="pipeNew()">创建 Web 地址题（无附件）</button>
             <button onclick="pipeStop()" ${S.running?'':'disabled'}>停止</button>
             <button class="sm ghost" onclick="pipeScan()">立即扫描</button>
             <button class="sm ghost" onclick="pipePath()">按路径投递</button>
