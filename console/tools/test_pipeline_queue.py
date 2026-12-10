@@ -208,6 +208,7 @@ class PipelineQueueSafetyTests(unittest.TestCase):
             fh.write("# Web challenge\n\n## 目标地址\nhttps://authorized.example.test\n")
         pipeline._register(self.root, rel, "retry-web", "retry-web")
         with pipeline.db() as con:
+            con.execute("UPDATE queue SET status='running',attempts=1 WHERE rel=?", (rel,))
             row = dict(con.execute("SELECT * FROM queue WHERE rel=?", (rel,)).fetchone())
         board = pipeline._swarm_blackboard(self.root)
         owner = "pipeline-%s" % os.getpid()
