@@ -2109,7 +2109,7 @@ function swarmTopologyCss(){
 #flowroot .flow-agent-error{margin-top:10px;color:#ffaaa0}
 #flowroot .flow-agent-card table td{vertical-align:middle}
 @media(max-width:760px){#flowroot .flow-agent-card .tablewrap{overflow-x:auto}#flowroot .flow-agent-card table{min-width:760px}}
-</style>';
+/* Interactive task-scoped DAG */\n#flowroot .flow-dag-card{margin:0 0 16px;border-color:rgba(150,135,255,.25)}\n#flowroot .flow-dag-task{padding:12px 0;border-bottom:1px solid rgba(170,180,230,.09)}\n#flowroot .flow-dag-task:last-of-type{border-bottom:0}\n#flowroot .flow-dag-taskhead{display:flex;justify-content:space-between;gap:12px;color:var(--t2);font-size:10px;margin-bottom:10px}\n#flowroot .flow-dag-lane{display:flex;align-items:center;gap:8px;min-width:760px}\n#flowroot .flow-dag-stage{display:flex;flex:1;flex-direction:column;gap:6px;min-width:112px}\n#flowroot .flow-dag-stage.flow-dag-parallel{flex:1.35}\n#flowroot .flow-dag-lane>i{font-style:normal;color:rgba(164,150,255,.75);font-size:17px}\n#flowroot .flow-dag-node{display:flex;align-items:center;gap:7px;text-align:left;padding:8px 9px;border:1px solid rgba(167,163,230,.20);border-radius:9px;background:rgba(24,30,49,.72);color:var(--t1);cursor:pointer;min-width:0}\n#flowroot .flow-dag-node b{font-size:10px;white-space:nowrap}\n#flowroot .flow-dag-node small{margin-left:auto;color:var(--t3);font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n#flowroot .flow-dag-dot{width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:#85899b}\n#flowroot .flow-dag-node.running .flow-dag-dot{background:#70e1b0;box-shadow:0 0 10px #70e1b0}\n#flowroot .flow-dag-node.failed .flow-dag-dot,#flowroot .flow-dag-node.stale .flow-dag-dot{background:#ff938d}\n#flowroot .flow-dag-node.succeeded .flow-dag-dot{background:#8e9cff}\n#flowroot .flow-dag-node:hover{border-color:rgba(163,147,255,.65);transform:translateY(-1px)}\n#flowroot .flow-dag-missing{padding:8px;border:1px dashed rgba(160,170,210,.14);border-radius:8px;color:var(--t3);font-size:9px;text-align:center}\n#flowroot .flow-dag-detail{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:12px;margin-top:10px;border:1px solid rgba(145,132,255,.25);border-radius:10px;background:rgba(45,40,82,.18);font-size:10px;color:var(--t2)}\n#flowroot .flow-dag-detail b{color:var(--t0)}#flowroot .flow-dag-error{color:#ffaaa0}\n#flowroot .flow-dag-legend{margin-top:10px;color:var(--t3);font-size:9px}\n@media(max-width:800px){#flowroot .flow-dag-card .bd{overflow-x:auto}#flowroot .flow-dag-lane{min-width:760px}}\n</style>';
 }
 function viewSwarm(){
   setTimeout(()=>swarmLoad(true),0);
@@ -3053,6 +3053,39 @@ function flowBody(){
   const agentRows=(a.agents||[]).slice(0,12);
   const ac=a.agent_counts||{};
   const agentStatus={running:"执行中",succeeded:"已完成",failed:"失败",cancelled:"已取消",stale:"心跳超时"};
+  const agentGroups={};
+  (a.agents||[]).forEach(function(x){var k=String(x.task_id||"unknown");(agentGroups[k]||(agentGroups[k]=[])).push(x);});
+  const dagTasks=Object.keys(agentGroups).slice(0,6);
+  const roleOrder=["recon","solver","solver-alt","solver-tertiary","verifier","rescue","rescue-verifier"];
+  const roleNames={recon:"侦察",solver:"主攻 A", "solver-alt":"并行 B","solver-tertiary":"并行 C",verifier:"独立验证",rescue:"救援", "rescue-verifier":"救援复核"};
+  const roleStatus={running:"运行",succeeded:"完成",failed:"失败",cancelled:"取消",stale:"超时"};
+  function dagNode(x){
+    var raw=String(x.role||""), role=raw.split("/")[0], st=x.status||"unknown";
+    return '<button class="flow-dag-node '+esc(st)+'" onclick="flowAgentDetail(\''+esc(x.agent_id||"")+'\')">'+
+      '<span class="flow-dag-dot"></span><b>'+esc(roleNames[role]||role||"Agent")+'</b>'+
+      '<small>'+esc(roleStatus[st]||st)+' · '+esc(raw.split("/")[1]||"")+'</small></button>';
+  }
+  const dagHtml=dagTasks.length?dagTasks.map(function(taskId){
+    var rows=agentGroups[taskId], byRole={};
+    rows.forEach(function(x){var k=String(x.role||"").split("/")[0];(byRole[k]||(byRole[k]=[])).push(x);});
+    var recon=(byRole.recon||[]).map(dagNode).join("")||'<span class="flow-dag-missing">等待侦察</span>';
+    var solvers=["solver","solver-alt","solver-tertiary"].map(function(k){return (byRole[k]||[]).map(dagNode).join("");}).join("");
+    var verify=(byRole.verifier||[]).map(dagNode).join("")||'<span class="flow-dag-missing">等待候选验证</span>';
+    var rescue=(byRole.rescue||[]).map(dagNode).join("")||'<span class="flow-dag-missing">按需触发</span>';
+    var rescueVerify=(byRole["rescue-verifier"]||[]).map(dagNode).join("")||'<span class="flow-dag-missing">等待救援复核</span>';
+    return '<div class="flow-dag-task"><div class="flow-dag-taskhead"><b>任务 '+esc(taskId.slice(0,26))+'</b><span>'+rows.length+' 个 Agent 记录</span></div>'+
+      '<div class="flow-dag-lane"><div class="flow-dag-stage">'+recon+'</div><i>→</i><div class="flow-dag-stage flow-dag-parallel">'+(solvers||'<span class="flow-dag-missing">等待并行求解</span>')+'</div>'+
+      '<i>→</i><div class="flow-dag-stage">'+verify+'</div><i>→</i><div class="flow-dag-stage">'+rescue+'</div><i>→</i><div class="flow-dag-stage">'+rescueVerify+'</div></div></div>';
+  }).join(""):'<div class="flow-agent-empty">暂无任务级 Agent 记录。DAG 会在蜂群实际启动后按真实生命周期数据呈现。</div>';
+  const detailAgent=(a.agents||[]).find(function(x){return x.agent_id===FLOW_AGENT_DETAIL;});
+  const detailHtml=detailAgent?'<div class="flow-dag-detail"><b>节点详情：'+esc(detailAgent.role||"Agent")+'</b>'+
+    '<span>模型：'+esc(detailAgent.model||"未记录")+'</span><span>状态：'+esc(roleStatus[detailAgent.status]||detailAgent.status)+'</span>'+
+    '<span>启动：'+esc(flT(detailAgent.started_at))+'</span><span>心跳：'+esc(flT(detailAgent.heartbeat_at))+'</span>'+
+    '<span class="flow-dag-error">异常：'+esc(detailAgent.last_error||"无")+'</span>'+
+    '<button class="mini" onclick="FLOW_AGENT_DETAIL=\'\';flowLoad()">收起详情</button></div>':'';
+  const dagPanel='<div class="card flow-dag-card"><div class="hd"><h2>蜂群任务 DAG</h2><span class="spacer"></span>'+
+    '<span class="note">按真实 Agent 生命周期拼接 · 点击节点查看详情</span></div><div class="bd">'+dagHtml+detailHtml+
+    '<div class="flow-dag-legend">流程依赖示意：侦察 → 多路并行求解 → 独立验证 → 按需救援 → 救援复核。未出现的节点表示尚无对应运行记录，不代表执行成功。</div></div></div>';
   const agentPanel='<div class="card flow-agent-card"><div class="hd"><h2>Agent 实时运行态</h2><span class="spacer"></span>'+
     '<span class="note">数据库心跳 · 30 秒未更新标记为超时</span></div>'+
     '<div class="bd"><div class="flow-agent-summary">'+
@@ -3090,7 +3123,7 @@ function flowBody(){
       (trows||'<tr><td colspan="7" class="note">队列是空的。</td></tr>')+'</tbody></table></div></div></div>';
 }
 
-let FLOW=null, FLOWT=0;
+let FLOW_AGENT_DETAIL="";\nfunction flowAgentDetail(id){FLOW_AGENT_DETAIL=id;flowLoad();}\nlet FLOW=null, FLOWT=0;
 async function flowLoad(){
   try{
     const [p,e,s]=await Promise.all([jget("/api/pipe/state"),jget("/api/experts"),jget("/api/swarm/state")]);
