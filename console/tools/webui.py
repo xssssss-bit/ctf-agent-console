@@ -1047,13 +1047,13 @@ class Handler(BaseHTTPRequestHandler):
 
 # ------------------------------------------------------------------ 页面
 PAGE = r"""<!doctype html>
-<html lang="zh-CN" data-theme="light">
+<html lang="zh-CN" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>CTF 控制台 · 附件投递自动解题</title>
 <script>
-(function(){try{var s=localStorage.getItem('ac-theme')||'light';
+(function(){try{var s=localStorage.getItem('ac-theme')||'dark';
 document.documentElement.setAttribute('data-theme',s);
 document.documentElement.style.colorScheme=s;}catch(e){}})();
 </script>
