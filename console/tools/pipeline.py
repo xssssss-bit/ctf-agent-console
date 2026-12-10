@@ -539,7 +539,7 @@ def _run_opencode(root, row, log_path, timeout=900, prompt_text=None, model_over
     wait_started = time.time()
     if not slot.acquire(timeout=max(1, int(timeout))):
         with io.open(log_path, "w", encoding="utf-8", errors="replace") as log:
-            log.write("MODEL_QUEUE_TIMEOUT: 等待模型并发槽位超时；任务未启动，可稍后重试。\\n")
+            log.write("MODEL_QUEUE_TIMEOUT: 等待模型并发槽位超时；任务未启动，可稍后重试。\n")
         meta["ended"] = now()
         meta["code"] = -8
         return -8, time.time() - t0
