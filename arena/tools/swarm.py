@@ -175,7 +175,7 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
     }
 
     def invoke(role: str, context: str = "", agent_override: str | None = None):
-        sid = session_id(challenge_id, role)
+        sid = session_id(challenge_id, f"{role}-{selected_agent}")
         selected_agent = agent_override or role_agents.get(role, agent)
         flag, output, returned_session = runner(
             selected_agent, _role_prompt(role, prompt, context), model,
@@ -221,7 +221,8 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
 
     if not candidates:
         return SwarmResult(None, "\n\n".join(transcript), last_session,
-                           False, tuple(roles), "no solver or rescue candidate")
+                           False, tuple(roles), "no solver or rescue candidate",
+                           extract_evidence("\n".join(transcript)), routed_agents)
 
     verification = ""
     approved = False
