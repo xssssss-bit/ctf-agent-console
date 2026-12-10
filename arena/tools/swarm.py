@@ -39,6 +39,13 @@ class SwarmResult:
 
 Runner = Callable[[str, str, str, int, Optional[str]], tuple[Optional[str], str, Optional[str]]]
 
+def verified_submission_candidate(result: SwarmResult) -> Optional[str]:
+    """Defense-in-depth: only an explicitly verified non-empty candidate may reach submit()."""
+    if not result.verified or not result.flag:
+        return None
+    return result.flag
+
+
 
 def session_id(challenge_id: str, role: str) -> str:
     """Stable per-challenge/per-role session key; never shared across challenges."""
