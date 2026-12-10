@@ -33,6 +33,13 @@ class SafeArchiveTests(unittest.TestCase):
                 z.writestr("same.txt", "two")
             self.assertEqual(safe_unpack(archive, temp), 0)
 
+    def test_rejects_high_compression_ratio_zip(self):
+        with tempfile.TemporaryDirectory() as temp:
+            archive = os.path.join(temp, "bomb.zip")
+            with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as z:
+                z.writestr("payload.txt", "A" * 200000)
+            self.assertEqual(safe_unpack(archive, temp), 0)
+
     def test_extracts_normal_tar(self):
         with tempfile.TemporaryDirectory() as temp:
             source = os.path.join(temp, "source.txt")
