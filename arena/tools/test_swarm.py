@@ -73,6 +73,42 @@ class SwarmTests(unittest.TestCase):
         self.assertEqual(seen["VERIFIER"], ["provider/verifier", "provider/verifier"])
         self.assertEqual(seen["RESCUE"], ["provider/rescue"])
 
+    def test_swarm_handoffs_reach_solver_and_independent_verifier(self):
+        class FakeBoard:
+            def __init__(self):
+                self.rows = []
+            def publish_message(self, rel, sender, body, recipient="*", kind="update"):
+                self.rows.append({"rel": rel, "sender": sender, "body": body,
+                                  "recipient": recipient, "kind": kind})
+                return True
+            def message_brief(self, rel, recipient=None, limit=12):
+                rows = [x for x in self.rows if x["rel"] == rel and
+                        (recipient is None or x["recipient"] in ("*", recipient))]
+                return "\\n".join(x["sender"] + " -> " + x["recipient"] + ": " + x["body"]
+                                   for x in rows[-limit:])
+
+        board = FakeBoard()
+        verifier_prompts = []
+
+        def runner(agent, prompt, model, timeout, session):
+            if "[ROLE: RECON]" in prompt:
+                return None, "recon discovered a local RSA key", session
+            if "[ROLE: SOLVER]" in prompt:
+                self.assertIn("recon discovered a local RSA key", prompt)
+                return "flag{handoff}", "solver reproduced the key relation", session
+            if "[ROLE: VERIFIER]" in prompt:
+                verifier_prompts.append(prompt)
+                return None, "VERDICT: VERIFIED\\nindependent reproduction", session
+            return None, "no candidate", session
+
+        result = run_swarm("event:handoff-test", "ctf-crypto", "RSA challenge",
+                           "test/model", 10, runner, blackboard=board)
+        self.assertTrue(result.verified)
+        self.assertTrue(any(x["kind"] == "recon" and x["sender"] == "recon" for x in board.rows))
+        self.assertTrue(any(x["recipient"] == "verifier" and x["kind"] == "solver-handoff"
+                            for x in board.rows))
+        self.assertIn("solver reproduced the key relation", verifier_prompts[0])
+
     def test_sessions_are_stable_and_isolated(self):
         self.assertEqual(session_id("challenge-1", "solver"),
                          session_id("challenge-1", "solver"))
