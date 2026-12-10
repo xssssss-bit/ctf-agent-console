@@ -39,5 +39,16 @@ class ProcessControlTests(unittest.TestCase):
             self.assertEqual(run.call_args.args[0], ["taskkill", "/PID", "1234", "/T", "/F"])
 
 
+
+    def test_pre_cancelled_session_kills_process_when_it_registers(self):
+        proc = mock.Mock(spec=subprocess.Popen)
+        proc.pid = 4321
+        proc.poll.return_value = None
+        process_control.cancel_session("queued-session")
+        with mock.patch.object(process_control, "cancel_session", return_value=True) as cancel:
+            process_control.register("queued-session", proc)
+            cancel.assert_called_once_with("queued-session")
+
+
 if __name__ == "__main__":
     unittest.main()
