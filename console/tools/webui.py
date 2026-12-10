@@ -1838,7 +1838,7 @@ const PAGEMETA={
  console:["执行","一键派单，agent 输出直接进终端。"],
  settings:["设置","模型、Key 与工程路径。"]};
 const NAVGROUP={dashboard:"总览",flow:"CTF 工作台",experts:"CTF 工作台",pipe:"CTF 工作台",chat:"CTF 工作台",attach:"CTF 工作台",bb:"CTF 工作台",swarm:"CTF 工作台",
-  roles:"考核工程（演示）",runs:"考核工程（演示）",evidence:"考核工程（演示）",console:"考核工程（演示）",settings:"配置"};
+  roles:"高级诊断 / 历史考核",runs:"高级诊断 / 历史考核",evidence:"高级诊断 / 历史考核",console:"高级诊断 / 历史考核",settings:"配置"};
 const NAVORDER=["dashboard","flow","experts","pipe","chat","attach","bb","swarm","roles","runs","evidence","console","settings"];
 function renderNav(){
   const items=NAV.slice().sort((a,b)=>{
@@ -1862,7 +1862,7 @@ function renderNav(){
 
 
 function navHidden(){
-  try{ return JSON.parse(localStorage.getItem("ac-nav-off")||"[]") }catch(e){ return [] }
+  try{ return JSON.parse(localStorage.getItem("ac-nav-off")||'["高级诊断 / 历史考核"]') }catch(e){ return [] }
 }
 function navToggle(g){
   let off=navHidden();
