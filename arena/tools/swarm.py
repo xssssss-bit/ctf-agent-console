@@ -123,9 +123,8 @@ def route_experts(category: str, prompt: str) -> tuple[str, str, tuple[str, ...]
         primary = strongest if scores[strongest] else ("misc" if "misc" in available else available[0])
     secondary = next((d for d in ranked if d != primary and scores[d] >= 2), None)
     if secondary is None:
-        secondary = base if base in available and base != primary else next(
-            (d for d in available if d != primary), primary
-        )
+        # Never dispatch a random specialist without evidence; stay in-domain.
+        secondary = base if base in available and base != primary else primary
     ordered = []
     for domain in (primary, secondary):
         expert = _AGENT_FOR[domain]
