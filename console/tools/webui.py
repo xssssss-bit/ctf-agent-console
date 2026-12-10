@@ -1986,10 +1986,18 @@ function swarmRender(){
     '<td class="mono">'+esc(x.updated||"—")+'</td><td class="note">'+esc(x.last_error||"—")+'</td></tr>').join("");
 
   const roleDefs=[["总指挥","ctf-commander",50,12],["侦察专家","recon",18,42],["Web 专家","web",34,78],["Crypto 专家","crypto",50,88],["Pwn 专家","pwn",66,78],["Reverse 专家","reverse",82,42],["Misc 专家","misc",50,52],["独立验证","verifier",50,25],["救援专家","rescue",82,12]];
-  const recentRoles=new Set(messages.slice(0,30).flatMap(m=>[String(m.sender||"").toLowerCase(),String(m.recipient||"").toLowerCase()]));
-  const nodes=roleDefs.map(([label,key,x,y])=>({label,x,y,active:Array.from(recentRoles).some(v=>v===key||v.includes(key)||key.includes(v))}));
+  const agents=d.agents||[], agentCounts=d.agent_counts||{};
+  const roleAliases={solver:"web", "solver-alt":"crypto", "solver-tertiary":"misc"};
+  const nodes=roleDefs.map(([label,key,x,y])=>{
+    const matches=agents.filter(a=>a.role===key || roleAliases[a.role]===key);
+    const active=matches.some(a=>a.status==="running"), stale=matches.some(a=>a.status==="stale");
+    const failed=matches.some(a=>a.status==="failed");
+    const status=active?"运行中":stale?"心跳过期":failed?"执行失败":matches.length?"已结束":"空闲";
+    return {label,x,y,active,stale,failed,status};
+  });
   const edges=[[0,1],[0,7],[1,2],[1,3],[1,4],[1,5],[1,6],[6,7],[7,8]];
-  const topology='<div class="card swarm-topology"><div class="hd"><h2>蜂群协作拓扑</h2><span class="spacer"></span><span class="note">近期消息活跃度 · 非进程心跳</span></div><div class="bd"><div class="swarm-map"><svg viewBox="0 0 100 100" preserveAspectRatio="none">'+edges.map(([a,b])=>'<line x1="'+nodes[a].x+'" y1="'+nodes[a].y+'" x2="'+nodes[b].x+'" y2="'+nodes[b].y+'" />').join("")+'</svg>'+nodes.map(n=>'<div class="swarm-node '+(n.active?"active":"")+'" style="left:'+n.x+'%;top:'+n.y+'%"><i></i><b>'+n.label+'</b><small>'+(n.active?"近期有消息":"等待消息")+'</small></div>').join("")+'</div><div class="note">角色节点是逻辑协作视图；真实运行状态以任务队列为准。无消息不代表 Agent 进程已停止。</div></div></div>';
+  const topology='<div class="card swarm-topology"><div class="hd"><h2>蜂群协作拓扑</h2><span class="spacer"></span><span class="note">真实 Agent 心跳 · 5 秒更新</span></div><div class="bd"><div class="swarm-map"><svg viewBox="0 0 100 100" preserveAspectRatio="none">'+edges.map(([a,b])=>'<line x1="'+nodes[a].x+'" y1="'+nodes[a].y+'" x2="'+nodes[b].x+'" y2="'+nodes[b].y+'" />').join("")+'</svg>'+nodes.map(n=>'<div class="swarm-node '+(n.active?"active":n.stale?"stale":n.failed?"failed":"")+'" style="left:'+n.x+'%;top:'+n.y+'%"><i></i><b>'+n.label+'</b><small>'+n.status+'</small></div>').join("")+'</div><div class="note">没有 Agent 执行记录时显示空闲；心跳过期只表示监控数据陈旧，不代表进程已停止。</div><div class="stats"><div class="stat"><div class="k">运行中</div><div class="v">'+(agentCounts.running||0)+'</div></div><div class="stat"><div class="k">心跳过期</div><div class="v">'+(agentCounts.stale||0)+'</div></div><div class="stat"><div class="k">失败</div><div class="v">'+(agentCounts.failed||0)+'</div></div><div class="stat"><div class="k">成功结束</div><div class="v">'+(agentCounts.succeeded||0)+'</div></div></div></div></div>';
+  const agentRows=agents.map(a=>'<tr><td class="mono">'+esc(a.agent_id)+'</td><td>'+esc(a.role)+'</td><td>'+esc(a.model||"—")+'</td><td>'+esc(a.status)+'</td><td class="mono">'+new Date(a.started_at*1000).toLocaleTimeString("zh-CN",{hour12:false})+'</td><td class="mono">'+new Date(a.heartbeat_at*1000).toLocaleTimeString("zh-CN",{hour12:false})+'</td><td>'+esc(a.last_error||"—")+'</td></tr>').join("");
   const uv=USAGE&&USAGE.view?USAGE.view:null, ub=uv&&uv.block?uv.block:{};
   const costCard='<div class="card"><div class="hd"><h2>模型用量速览</h2><span class="spacer"></span><a href="#/usage">完整用量与费用</a></div><div class="bd"><div class="stats"><div class="stat"><div class="k">控制台 Token</div><div class="v">'+(uv?tu(ub.total||0):"—")+'</div></div><div class="stat"><div class="k">估算费用</div><div class="v">'+(uv?money(ub.est||0):"—")+'</div></div><div class="stat"><div class="k">会话数</div><div class="v">'+(uv?(ub.sessions||0):"—")+'</div></div></div><div class="note">'+(uv?"费用按本地价目表估算，实际账单以服务商为准。":"用量尚未加载，可打开用量页查看。")+'</div></div></div>';
   const msgs=messages.slice(0,40).map(x=>'<div class="swarm-msg"><div class="swarm-msghead"><b>'+esc(x.sender)+' → '+esc(x.recipient||"全体")+'</b>'+
@@ -2010,6 +2018,7 @@ function swarmRender(){
       '<div class="bd flush"><div class="tablewrap"><table><thead><tr><th>任务 ID</th><th>范围</th><th>状态</th><th>尝试次数</th><th>更新时间</th><th>最后错误</th></tr></thead><tbody>'+
       (rows||'<tr><td colspan="6"><div class="empty">'+(SWARM_EXCEPTIONS_ONLY?"当前没有异常任务":"队列暂时为空；启动 DACTF monitor 并派发题目后会显示在这里")+'</div></td></tr>')+
       '</tbody></table></div></div></div>'+
+    '<div class="card"><div class="hd"><h2>Agent 实时运行记录</h2><span class="spacer"></span><span class="note">心跳超时阈值 30 秒</span></div><div class="bd flush"><div class="tablewrap"><table><thead><tr><th>Agent ID</th><th>角色</th><th>模型</th><th>状态</th><th>启动</th><th>最近心跳</th><th>最后错误</th></tr></thead><tbody>'+(agentRows||'<tr><td colspan="7"><div class="empty">暂无真实 Agent 运行记录；启动蜂群任务后自动显示</div></td></tr>')+'</tbody></table></div></div></div>'+
     '<div class="card"><div class="hd"><h2>专家协作消息</h2><span class="spacer"></span><span class="note">最近 '+messages.length+' 条 · 总计 '+(d.message_count||0)+' 条</span></div>'+
       '<div class="bd">'+(msgs||'<div class="empty">暂时没有专家交接消息</div>')+'</div></div>'+
     (d.db_error?'<div class="card"><div class="bd"><span class="tag failed">数据库读取异常</span> '+esc(d.db_error)+'</div></div>':'');
@@ -2039,6 +2048,8 @@ function swarmTopologyCss(){
  '.swarm-node i{width:7px;height:7px;border-radius:50%;background:#7c8296;box-shadow:0 0 0 3px rgba(124,130,150,.12)}'+
  '.swarm-node.active{border-color:rgba(117,213,180,.55);box-shadow:0 0 22px -10px rgba(75,220,170,.65),0 8px 26px rgba(0,0,0,.20)}'+
  '.swarm-node.active i{background:#63d6a8;box-shadow:0 0 0 3px rgba(99,214,168,.16),0 0 12px #63d6a8}'+
+ '.swarm-node.stale{border-color:rgba(245,190,90,.65)}.swarm-node.stale i{background:#e9b85b;box-shadow:0 0 10px #e9b85b}'+
+ '.swarm-node.failed{border-color:rgba(245,105,125,.65)}.swarm-node.failed i{background:#f06b80;box-shadow:0 0 10px #f06b80}'+
  '.swarm-topology .bd{padding-top:8px}'+
  '@media(max-width:700px){.swarm-map{height:260px}.swarm-node{min-width:65px;padding:7px 5px}.swarm-node b{font-size:9px}.swarm-node small{font-size:8px}}'+
  '</style>';
