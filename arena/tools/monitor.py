@@ -55,6 +55,7 @@ import cf  # noqa: E402
 import pretest  # noqa: E402
 import blackboard as bb_mod  # noqa: E402
 import swarm as swarm_mod  # noqa: E402
+import process_control  # noqa: E402
 
 STATE_FILE = os.path.join(ROOT, ".cf_monitor_state.json")
 PID_FILE = os.path.join(ROOT, ".cf_monitor.pid")
@@ -355,18 +356,42 @@ def run_solver(agent: str, prompt: str, model: str, timeout: int,
     # 占着并发 slot 直到 30 分钟 timeout。
     out_f = tempfile.NamedTemporaryFile(mode="w+", suffix=".json", delete=False, encoding="utf-8")
     out_f.close()
+    process = None
+    cancelled = False
+    timed_out = False
     try:
         with open(out_f.name, "w", encoding="utf-8") as fh:
-            subprocess.run(cmd, cwd=ROOT, stdout=fh, stderr=subprocess.STDOUT,
-                           timeout=timeout, check=False)
+            kwargs = {
+                "cwd": ROOT, "stdout": fh, "stderr": subprocess.STDOUT,
+                "creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+                    if os.name == "nt" else 0,
+                "start_new_session": os.name != "nt",
+            }
+            process = subprocess.Popen(cmd, **kwargs)
+            process_control.register(session, process)
+            deadline = time.monotonic() + max(1, timeout)
+            while process.poll() is None:
+                if process_control.is_cancelled(session):
+                    cancelled = True
+                    break
+                if time.monotonic() >= deadline:
+                    timed_out = True
+                    break
+                time.sleep(0.15)
+            if cancelled or timed_out:
+                process_control.cancel_session(session or f"pid:{process.pid}")
+                try:
+                    process.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=3)
         out = open(out_f.name, encoding="utf-8", errors="replace").read()
-    except subprocess.TimeoutExpired:
-        try:
-            out = open(out_f.name, encoding="utf-8", errors="replace").read()
-        except Exception:
-            out = ""
-        return extract_flag(out), (out[-4000:] or "timeout"), None
+        if cancelled:
+            return None, "[CANCELLED] verifier approved another solver branch", None
+        if timed_out:
+            return None, (out[-4000:] or "[TIMEOUT]"), None
     finally:
+        process_control.unregister(session, process)
         try:
             os.unlink(out_f.name)
         except Exception:
@@ -397,6 +422,9 @@ def run_swarm_solver(agent: str, prompt: str, model: str, timeout: int,
     """Run one swarm role under the process-wide model-call budget."""
     with AGENT_CALL_SEMAPHORE:
         return run_solver(agent, prompt, model, timeout, session=session)
+
+# run_swarm uses this hook after independent verification to stop sibling processes.
+run_swarm_solver.cancel_session = process_control.cancel_session
 
 
 def _looks_like_placeholder(inner: str) -> bool:
