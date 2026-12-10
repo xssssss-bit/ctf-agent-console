@@ -59,6 +59,8 @@ PID_FILE = os.path.join(ROOT, ".cf_monitor.pid")
 LOG_FILE = os.path.join(ROOT, "monitor.log")
 LOCK = threading.Lock()
 SUBMIT_LOCK = threading.Lock()
+# 全局模型调用闸门：题目并发与单题双路 solver 相乘时，仍限制总 Agent 进程数。
+AGENT_CALL_SEMAPHORE = threading.BoundedSemaphore(9)
 
 AGENT_OF = {
     "misc": "ctf-misc",
@@ -388,6 +390,13 @@ def run_solver(agent: str, prompt: str, model: str, timeout: int,
     return flag, final[-4000:], session
 
 
+def run_swarm_solver(agent: str, prompt: str, model: str, timeout: int,
+                     session: str | None = None) -> tuple[str | None, str, str | None]:
+    """Run one swarm role under the process-wide model-call budget."""
+    with AGENT_CALL_SEMAPHORE:
+        return run_solver(agent, prompt, model, timeout, session=session)
+
+
 def _looks_like_placeholder(inner: str) -> bool:
     """判断 flag{...} 里面那段是不是占位符而不是真答案。
 
@@ -662,7 +671,7 @@ def solve_one(events_id: str, task: dict, tok: str, st: dict, opts) -> dict:
     # DACTF：每题独立 Recon → Solver → Verifier；必要时最多一次 Rescue。
     # 每个角色拥有独立且按题目隔离的会话，绝不复用跨题的类别会话。
     swarm_result = swarm_mod.run_swarm(
-        f"{events_id}:{rel}", agent, prompt, opts.model, opts.timeout, run_solver
+        f"{events_id}:{rel}", agent, prompt, opts.model, opts.timeout, run_swarm_solver
     )
     flag, tail, session = swarm_result.flag, swarm_result.transcript, swarm_result.session
     entry["attempts"] = int(entry.get("attempts", 0)) + 1
@@ -884,7 +893,10 @@ def main() -> int:
     ap.add_argument("--events", default="")
     ap.add_argument("--interval", type=int, default=60)
     ap.add_argument("--all-unsolved", action="store_true")
-    ap.add_argument("--max-parallel", type=int, default=9)
+    ap.add_argument("--max-parallel", type=int, default=9,
+                    help="同时处理的题目数")
+    ap.add_argument("--max-agent-parallel", type=int, default=9,
+                    help="全局同时运行的 Agent 进程上限（含单题并行 solver）")
     ap.add_argument("--max-attempts", type=int, default=3)
     ap.add_argument("--max-wrong", type=int, default=2,
                     help="同一题被平台判错几次后停止自动重试（默认 2，与 AGENTS.md 的「判错 2 次转人工」一致）")
@@ -908,6 +920,11 @@ def main() -> int:
     ap.add_argument("--stop", action="store_true", help="停止正在运行的监控")
     ap.add_argument("--force", action="store_true", help="忽略已有实例，强制启动")
     opts = ap.parse_args()
+
+    if opts.max_parallel < 1 or opts.max_agent_parallel < 1:
+        ap.error("--max-parallel 和 --max-agent-parallel 必须大于 0")
+    global AGENT_CALL_SEMAPHORE
+    AGENT_CALL_SEMAPHORE = threading.BoundedSemaphore(opts.max_agent_parallel)
 
     if opts.stop:
         return stop_monitor()
