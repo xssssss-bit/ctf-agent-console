@@ -16,8 +16,10 @@ def register(session: str | None, process: subprocess.Popen) -> None:
     if not session:
         return
     with _LOCK:
-        _CANCELLED.discard(session)
         _ACTIVE[session] = process
+        already_cancelled = session in _CANCELLED
+    if already_cancelled:
+        cancel_session(session)
 
 
 def unregister(session: str | None, process: subprocess.Popen | None = None) -> None:
@@ -27,6 +29,14 @@ def unregister(session: str | None, process: subprocess.Popen | None = None) -> 
         current = _ACTIVE.get(session)
         if process is None or current is process:
             _ACTIVE.pop(session, None)
+
+
+def reset_session(session: str | None) -> None:
+    """Clear a prior run's cancellation before scheduling a fresh invocation."""
+    if not session:
+        return
+    with _LOCK:
+        _CANCELLED.discard(session)
 
 
 def is_cancelled(session: str | None) -> bool:
