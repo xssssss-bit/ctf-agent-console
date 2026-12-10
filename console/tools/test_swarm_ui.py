@@ -29,7 +29,10 @@ class SwarmUiTests(unittest.TestCase):
 
     def test_swarm_topology_and_usage_overview_are_present(self):
         self.assertIn("蜂群协作拓扑", self.webui)
-        self.assertIn("近期消息活跃度", self.webui)
+        self.assertIn("真实 Agent 心跳", self.webui)
+        self.assertIn("Agent 实时运行记录", self.webui)
+        self.assertIn("agent_counts", self.webui)
+        self.assertIn("swarm_agents", self.webui)
         self.assertIn("模型用量速览", self.webui)
         self.assertIn('href="#/usage"', self.webui)
         self.assertIn("swarmTopologyCss", self.webui)
