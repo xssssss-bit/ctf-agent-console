@@ -182,5 +182,24 @@ class SwarmTests(unittest.TestCase):
 
 
 
+    def test_three_domain_hard_task_runs_third_specialist(self):
+        agents = []
+
+        def runner(agent, prompt, model, timeout, session):
+            if "[ROLE: SOLVER" in prompt:
+                agents.append(agent)
+            return None, "no candidate", session
+
+        result = run_swarm(
+            "challenge-multidomain", "ctf-misc",
+            "HTTP HTML PHP endpoint; RSA PEM ciphertext; APK DEX JADX",
+            "test/model", 30, runner
+        )
+        self.assertEqual(set(agents), {"ctf-web", "ctf-crypto", "ctf-reverse"})
+        self.assertIn("solver-tertiary", result.roles_run)
+        self.assertEqual(len(result.routed_agents), 3)
+
+
+
 if __name__ == "__main__":
     unittest.main()
