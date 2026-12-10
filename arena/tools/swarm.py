@@ -234,7 +234,7 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
     role_agents = {
         "recon": primary_agent, "solver": primary_agent,
         "solver-alt": secondary_agent, "solver-tertiary": tertiary_agent,
-        "verifier": secondary_agent,
+        "verifier": "ctf-verifier",
         "rescue": primary_agent if primary_agent != secondary_agent else agent,
     }
 
@@ -317,11 +317,7 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
     candidate = candidates[0][0]
     # Verify each candidate with the other domain expert whenever a cross-domain route exists.
     for candidate_index, (candidate, source_agent, source_role) in enumerate(candidates):
-        verifier_agent = secondary_agent if source_agent == primary_agent else primary_agent
-        if source_agent == tertiary_agent and primary_agent != secondary_agent:
-            verifier_agent = primary_agent
-        if primary_agent == secondary_agent:
-            verifier_agent = primary_agent
+        verifier_agent = role_agents["verifier"]
         verify_context = (
             "请只验证以下指定候选，不要因其他候选存在而自动通过。\n"
             "指定候选 flag: " + candidate +
@@ -356,11 +352,7 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
         if rescue_flag:
             candidate = rescue_flag
             rescue_agent = role_agents["rescue"]
-            verifier_agent = secondary_agent if rescue_agent == primary_agent else primary_agent
-            if rescue_agent == tertiary_agent and primary_agent != secondary_agent:
-                verifier_agent = primary_agent
-            if primary_agent == secondary_agent:
-                verifier_agent = primary_agent
+            verifier_agent = role_agents["verifier"]
             if "rescue-verifier" not in ready_task_ids(dag, completed_nodes):
                 approved = False
             else:
