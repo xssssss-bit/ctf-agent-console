@@ -244,3 +244,20 @@ python -m unittest discover -s arena/tools -p "test_swarm.py" -v
 ```bash
 python -m unittest discover -s arena/tools -p "test_*.py" -v
 ```
+
+### 第三阶段：依赖 DAG 与失败路线淘汰
+
+单题任务现在按依赖图执行，而不是简单按固定顺序串行：
+
+```text
+                  ┌─ SOLVER-A ─ VERIFIER-A ─┐
+RECON ────────────┤                         ├─ RESCUE（条件触发）─ VERIFIER
+                  └─ SOLVER-B ─ VERIFIER-B ─┘
+```
+
+- DAG 调度器只释放依赖已完成的任务；救援节点必须等求解/验证分支完成后才能启动。
+- 没有候选答案时，允许跳过空验证节点，再进入一次有上限的 Rescue。
+- 每条未产出可验证结果的专家路线会写入该题的黑板尝试记录；下一轮路由读取 `FAILED_ROUTE: ctf-...`，避免重复走已失败的领域路线。
+- 证据、失败路线、尝试记录和 solved 记录均使用 `赛事ID:题目ID` 作为黑板键，避免不同比赛中题目编号相同导致串线。
+- 当前状态文件保存 DAG、角色、路由、失败专家和证据数量，便于后续可视化回放。
+
