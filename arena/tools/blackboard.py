@@ -350,6 +350,19 @@ class Blackboard:
                 self._conn.rollback()
                 raise
 
+    def renew_task_lease(self, task_id: str, owner: str,
+                         lease_seconds: int = 90) -> bool:
+        """Extend a live task lease; a crashed worker becomes reclaimable quickly."""
+        now = time.time()
+        lease = max(15, min(3600, int(lease_seconds)))
+        with self._lock:
+            cur = self._conn.execute(
+                "UPDATE swarm_tasks SET lease_until=?,updated=? "
+                "WHERE task_id=? AND status='running' AND owner=?",
+                (now + lease, now, str(task_id), str(owner)))
+            self._conn.commit()
+            return cur.rowcount == 1
+
     def complete_task(self, task_id: str, owner: str) -> bool:
         """Complete only a task still leased by this owner."""
         now = time.time()
