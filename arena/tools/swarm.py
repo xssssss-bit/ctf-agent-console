@@ -113,13 +113,13 @@ def _role_prompt(role: str, base_prompt: str, context: str = "",
             from .expert_tools import tool_catalog
         except ImportError:
             from expert_tools import tool_catalog
-        workspace_match = re.search(r"题目目录（已建好）：([^\\r\\n]+)", base_prompt)
+        workspace_match = re.search(r"题目目录（已建好）：([^\r\n]+)", base_prompt)
         workspace = workspace_match.group(1).strip() if workspace_match else ""
         toolbox = tool_catalog(expert_name, workspace)
     except Exception:
-        toolbox = "\\n[DACTF TOOLBOX] 工具注册表不可用；本角色不得调用额外工具。"
-    return base_prompt + common + "\\n[ROLE: " + role.upper() + "]\\n" + instruction + toolbox + (
-        "\\n\\n[TEAM CONTEXT]\\n" + context if context else ""
+        toolbox = "\n[DACTF TOOLBOX] 工具注册表不可用；本角色不得调用额外工具。"
+    return base_prompt + common + "\n[ROLE: " + role.upper() + "]\n" + instruction + toolbox + (
+        "\n\n[TEAM CONTEXT]\n" + context if context else ""
     )
 
 
