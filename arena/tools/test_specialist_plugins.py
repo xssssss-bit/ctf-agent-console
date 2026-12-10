@@ -4,7 +4,7 @@ import struct
 import tempfile
 import unittest
 
-from expert_tools import run_tool
+from expert_tools import run_tool, tool_catalog
 
 
 class SpecialistPluginTests(unittest.TestCase):
@@ -61,6 +61,20 @@ class SpecialistPluginTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             run_tool(str(self.root), "crypto", "web_url_inventory", "sample.txt")
 
+
+
+    def test_specialist_catalogs_expose_only_assigned_plugin_tools(self):
+        crypto = tool_catalog("crypto", str(self.root))
+        web = tool_catalog("web", str(self.root))
+        pwn = tool_catalog("pwn", str(self.root))
+        reverse = tool_catalog("reverse", str(self.root))
+        misc = tool_catalog("misc", str(self.root))
+        self.assertIn("crypto_xor_single_byte", crypto)
+        self.assertNotIn("web_url_inventory", crypto)
+        self.assertIn("web_url_inventory", web)
+        self.assertIn("pwn_elf_hardening", pwn)
+        self.assertIn("reverse_pe_info", reverse)
+        self.assertIn("misc_pcap_summary", misc)
 
 if __name__ == "__main__":
     unittest.main()
