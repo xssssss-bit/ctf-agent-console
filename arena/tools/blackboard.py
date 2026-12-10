@@ -51,6 +51,19 @@ CREATE TABLE IF NOT EXISTS solved (
     worker  TEXT DEFAULT '',
     created TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS evidence (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    rel        TEXT NOT NULL,
+    kind       TEXT NOT NULL,
+    source     TEXT NOT NULL,
+    summary    TEXT NOT NULL,
+    confidence REAL DEFAULT 0.5,
+    worker     TEXT DEFAULT '',
+    created    TEXT NOT NULL,
+    UNIQUE(rel, kind, source, summary)
+);
+CREATE INDEX IF NOT EXISTS idx_evidence_rel ON evidence(rel);
 """
 
 # 同类题之间共享的事实最多注入这么多条，防止 prompt 无限膨胀
@@ -133,6 +146,38 @@ class Blackboard:
                 "WHERE rel=? ORDER BY id DESC LIMIT ?", (str(rel), limit)).fetchall()
         return [dict(r) for r in rows]
 
+
+    # ---------- evidence ledger ----------
+
+    def add_evidence(self, rel: str, kind: str, source: str, summary: str,
+                     confidence: float = 0.5, worker: str = "") -> bool:
+        """Persist deduplicated, source-linked evidence (never a flag value)."""
+        kind = " ".join(str(kind or "").split())[:40]
+        source = " ".join(str(source or "").split())[:240]
+        summary = " ".join(str(summary or "").split())[:600]
+        if not kind or not source or not summary:
+            return False
+        if "flag{" in summary.lower() or "bearer " in summary.lower() or "token=" in summary.lower():
+            return False
+        try:
+            confidence = max(0.0, min(1.0, float(confidence)))
+        except (TypeError, ValueError):
+            confidence = 0.5
+        with self._lock:
+            cur = self._conn.execute(
+                "INSERT OR IGNORE INTO evidence(rel,kind,source,summary,confidence,worker,created) "
+                "VALUES(?,?,?,?,?,?,?)",
+                (str(rel), kind, source, summary, confidence, worker, _now()))
+            self._conn.commit()
+            return cur.rowcount > 0
+
+    def evidence_for(self, rel: str, limit: int = 30) -> list[dict]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT kind,source,summary,confidence,worker,created FROM evidence "
+                "WHERE rel=? ORDER BY id DESC LIMIT ?", (str(rel), limit)).fetchall()
+        return [dict(row) for row in rows]
+
     # ---------- solved ----------
 
     def mark_solved(self, rel: str, flag: str, worker: str = "") -> None:
@@ -172,6 +217,13 @@ class Blackboard:
                 parts.append(f"  · {f['fact']}")
         else:
             parts.append(f"== {cat} 类暂无共享事实：你是这一类第一个开工的 ==")
+
+        evs = self.evidence_for(rel, 12)
+        if evs:
+            parts.append("")
+            parts.append("== 本题已有证据账本（来源可追溯）==")
+            for e in evs:
+                parts.append(f"  - [{e['kind']}] {e['source']}: {e['summary'][:220]} (置信度 {e['confidence']:.2f})")
 
         ats = self.attempts(rel, MAX_ATTEMPTS_IN_BRIEF)
         if ats:
