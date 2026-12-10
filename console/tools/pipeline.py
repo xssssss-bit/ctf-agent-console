@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS queue(
   session TEXT,
   flag TEXT,
   attempts INTEGER NOT NULL DEFAULT 0,
+  max_attempts INTEGER NOT NULL DEFAULT 3,
   score REAL,
   created TEXT NOT NULL,
   started TEXT,
@@ -82,6 +83,10 @@ def db():
     c.row_factory = sqlite3.Row
     c.executescript(DDL)
     cols = [r[1] for r in c.execute("PRAGMA table_info(queue)")]
+    if "max_attempts" not in cols:
+        c.execute("ALTER TABLE queue ADD COLUMN max_attempts INTEGER NOT NULL DEFAULT 3")
+        c.commit()
+        cols.append("max_attempts")
     if "log" not in cols:
         try:
             c.execute("ALTER TABLE queue ADD COLUMN log TEXT")
@@ -761,12 +766,34 @@ def _write_wp(root, row, flag, out, code, secs, log_path):
 
 
 def _claim(root):
-    with LOCK, db() as c:
-        r = c.execute("SELECT * FROM queue WHERE status='queued' ORDER BY id LIMIT 1").fetchone()
-        if not r:
-            return None
-        c.execute("UPDATE queue SET status='running', started=? WHERE id=? AND status='queued'", (now(), r["id"]))
-        return dict(r)
+    """跨进程原子认领；达到 max_attempts 的任务永远不会被自动再次派发。"""
+    with LOCK:
+        c = db()
+        try:
+            c.execute("BEGIN IMMEDIATE")
+            r = c.execute(
+                "SELECT * FROM queue WHERE status='queued' AND attempts<max_attempts "
+                "ORDER BY id LIMIT 1"
+            ).fetchone()
+            if not r:
+                c.commit()
+                return None
+            cur = c.execute(
+                "UPDATE queue SET status='running', started=? "
+                "WHERE id=? AND status='queued' AND attempts<max_attempts",
+                (now(), r["id"])
+            )
+            if cur.rowcount != 1:
+                c.rollback()
+                return None
+            claimed = c.execute("SELECT * FROM queue WHERE id=?", (r["id"],)).fetchone()
+            c.commit()
+            return dict(claimed) if claimed else None
+        except Exception:
+            c.rollback()
+            raise
+        finally:
+            c.close()
 
 
 def _worker(root):
@@ -799,12 +826,18 @@ def start(root, slots=3):
 
 
 def rescue(root):
-    """把上次进程死掉时卡在 running 的行放回队列。"""
+    """安全优先：不再无条件复位 running。
+
+    该队列表没有可靠的跨进程 worker lease/子进程身份凭据；仅凭本实例
+    PIPE['running']==0 无法证明其他控制台实例的 worker 已退出。自动复位
+    会造成同题双跑和重复计费，因此 fail closed，遗留任务交由人工确认。
+    """
     con = db()
-    n = con.execute("update queue set status='queued', session=null, note='上次进程中断，已复位' where status='running'").rowcount
-    con.commit()
-    con.close()
-    return n
+    try:
+        row = con.execute("SELECT COUNT(*) AS n FROM queue WHERE status='running'").fetchone()
+        return 0
+    finally:
+        con.close()
 
 
 def reconcile(root):
