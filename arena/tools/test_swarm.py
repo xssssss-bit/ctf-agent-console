@@ -2,7 +2,7 @@
 """Unit tests for the DACTF coordinator; no network or model calls."""
 import unittest
 
-from swarm import run_swarm, session_id, route_experts, extract_evidence, build_task_graph, ready_task_ids
+from swarm import run_swarm, session_id, route_experts, extract_evidence, build_task_graph, ready_task_ids, adaptive_solver_count
 
 
 class SwarmTests(unittest.TestCase):
@@ -167,6 +167,18 @@ class SwarmTests(unittest.TestCase):
         self.assertEqual(calls.count("rescue"), 1)
         self.assertEqual(calls.count("verifier"), 1)
         self.assertEqual(ready_task_ids(result.task_graph, {"recon"}), ("solver-a", "solver-b"))
+
+
+
+    def test_adaptive_fanout_uses_third_solver_only_when_needed(self):
+        self.assertEqual(adaptive_solver_count("ordinary misc puzzle", 3), 2)
+        self.assertEqual(adaptive_solver_count("难度：困难，附件需要深入分析", 3), 3)
+        self.assertEqual(adaptive_solver_count("RSA public key PEM and HTML PHP endpoint", 3), 3)
+        graph = build_task_graph(3)
+        self.assertEqual(
+            ready_task_ids(graph, {"recon"}),
+            ("solver-a", "solver-b", "solver-c")
+        )
 
 
 
