@@ -333,6 +333,22 @@ class PipelineQueueSafetyTests(unittest.TestCase):
         self.assertEqual(agent, "ctf-crypto")
         self.assertIn("kw=", why)
 
+    def test_nested_folder_archive_content_routes_challenge(self):
+        import zipfile
+        rel = "challenges/inbox/folder-archive"
+        task_dir = os.path.join(self.root, *rel.split("/"))
+        files_dir = os.path.join(task_dir, "files")
+        os.makedirs(files_dir, exist_ok=True)
+        with open(os.path.join(task_dir, "题目.md"), "w", encoding="utf-8") as fh:
+            fh.write("# 题目1\\n附件在 files 目录。\\n")
+        archive = os.path.join(files_dir, "challenge.zip")
+        with zipfile.ZipFile(archive, "w") as zf:
+            zf.writestr("README.txt", "RSA modulus n and ciphertext c; recover plaintext with private key.")
+        self.assertEqual(pipeline._extract_nested_archives(task_dir), 1)
+        agent, _why, names, _statement = pipeline._classify_challenge(self.root, rel, "题目1")
+        self.assertEqual(agent, "ctf-crypto")
+        self.assertIn("README.txt", names)
+
     def test_generic_image_magic_does_not_override_semantic_route(self):
         rel = "challenges/inbox/image-crypto"
         task_dir = os.path.join(self.root, *rel.split("/"))
