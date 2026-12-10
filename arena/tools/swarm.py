@@ -305,7 +305,7 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
             shared_recon = blackboard.message_brief(challenge_id, limit=6)
         except Exception:
             pass
-    solver_context = (recon[-10000:] + "\\n\\n[SHARED TEAM MESSAGES]\\n" + shared_recon)[-14000:]
+    solver_context = (recon[-10000:] + "\n\n[SHARED TEAM MESSAGES]\n" + shared_recon)[-14000:]
     with concurrent.futures.ThreadPoolExecutor(max_workers=len(solver_roles)) as pool:
         futures = [
             pool.submit(
