@@ -35,6 +35,22 @@ class PipelineQueueSafetyTests(unittest.TestCase):
         pipeline.CTF.DB = self.old_db
         self.tmp.cleanup()
 
+    def test_failed_process_launch_closes_live_metadata(self):
+        from unittest.mock import patch
+        row = {"id": "launch-fail", "name": "launch-fail", "agent": "ctf-misc",
+               "session": "ses-launch-fail", "rel": "challenges/inbox/launch-fail"}
+        log_path = os.path.join(self.root, "logs", "launch-fail.log")
+        with patch.object(pipeline.CTF, "app_dir", return_value=self.root), \
+             patch.object(pipeline.CTF, "opencode_bin", return_value="opencode"), \
+             patch.object(pipeline.CTF, "env_with_tools", return_value={}), \
+             patch.object(pipeline.subprocess, "Popen", side_effect=OSError("executable missing")):
+            with self.assertRaises(OSError):
+                pipeline._run_opencode(self.root, row, log_path, prompt_text="test",
+                                        model_override="provider/launch-test")
+        meta = pipeline.PIPE["meta"]["launch-fail"]
+        self.assertIsNotNone(meta["ended"])
+        self.assertEqual(meta["code"], -1)
+
     def test_same_model_uses_one_shared_concurrency_gate(self):
         first = pipeline._model_slot("provider/shared-model")
         second = pipeline._model_slot("provider/shared-model")
