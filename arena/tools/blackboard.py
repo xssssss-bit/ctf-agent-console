@@ -267,16 +267,23 @@ class Blackboard:
             return cur.rowcount > 0
 
     def refresh_task_payload(self, task_id: str, payload: dict,
-                             max_attempts: int = 3) -> bool:
+                             max_attempts: int = 3,
+                             reset_attempts: bool = False) -> bool:
         """Refresh routing metadata without resetting an active lease or retry count."""
         now = time.time()
         limit = max(1, min(20, int(max_attempts)))
         with self._lock:
             encoded = json.dumps(payload or {}, ensure_ascii=False)
-            cur = self._conn.execute(
-                "UPDATE swarm_tasks SET payload=?,max_attempts=?,updated=? "
-                "WHERE task_id=? AND status='queued'",
-                (encoded, limit, now, str(task_id)))
+            if reset_attempts:
+                cur = self._conn.execute(
+                    "UPDATE swarm_tasks SET payload=?,max_attempts=?,attempts=0,"
+                    "available_at=?,last_error='',updated=? WHERE task_id=? AND status='queued'",
+                    (encoded, limit, now, now, str(task_id)))
+            else:
+                cur = self._conn.execute(
+                    "UPDATE swarm_tasks SET payload=?,max_attempts=?,updated=? "
+                    "WHERE task_id=? AND status='queued'",
+                    (encoded, limit, now, str(task_id)))
             if cur.rowcount == 0:
                 row = self._conn.execute(
                     "SELECT status FROM swarm_tasks WHERE task_id=?", (str(task_id),)).fetchone()
