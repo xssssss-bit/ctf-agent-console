@@ -58,6 +58,29 @@ class PipelineQueueSafetyTests(unittest.TestCase):
         self.assertIs(first, second)
         self.assertIsNot(first, other)
 
+    def test_blackboard_refreshes_retry_payload_without_touching_active_owner(self):
+        board = pipeline._swarm_blackboard(self.root)
+        rel = "challenges/inbox/payload-refresh"
+        first = {"name": "x", "rel": rel, "agent": "ctf-misc"}
+        second = {"name": "x", "rel": rel, "agent": "ctf-crypto"}
+        board.enqueue_task(rel, rel, first, max_attempts=3)
+        self.assertTrue(board.refresh_task_payload(rel, second, max_attempts=3))
+        self.assertEqual(board.task_status(rel)["status"], "queued")
+        self.assertEqual(board.claim_task("test-owner", scope=rel)["payload"]["agent"], "ctf-crypto")
+        self.assertFalse(board.refresh_task_payload(rel, first, max_attempts=3))
+        self.assertEqual(board.task_status(rel)["owner"], "test-owner")
+
+    def test_terminal_blackboard_task_can_be_requeued_with_new_category(self):
+        board = pipeline._swarm_blackboard(self.root)
+        rel = "challenges/inbox/terminal-refresh"
+        board.enqueue_task(rel, rel, {"agent": "ctf-misc"}, max_attempts=1)
+        board.claim_task("test-owner", scope=rel)
+        board.fail_task(rel, "test-owner", "failed")
+        self.assertEqual(board.task_status(rel)["status"], "dead")
+        self.assertTrue(board.refresh_task_payload(rel, {"agent": "ctf-crypto"}, max_attempts=3))
+        self.assertEqual(board.task_status(rel)["status"], "queued")
+        self.assertEqual(board.task_status(rel)["attempts"], 0)
+
     def test_db_session_closes_connection(self):
         with pipeline.db_session() as con:
             con.execute("SELECT 1")
