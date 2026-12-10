@@ -681,6 +681,17 @@ def solve_one(events_id: str, task: dict, tok: str, st: dict, opts) -> dict:
     entry["verified"] = bool(swarm_result.verified)
     entry["routed_agents"] = list(swarm_result.routed_agents)
     entry["evidence_count"] = len(swarm_result.evidence)
+    entry["failed_agents"] = list(swarm_result.failed_agents)
+    if BLACKBOARD and swarm_result.failed_agents:
+        for failed_agent in swarm_result.failed_agents:
+            try:
+                BLACKBOARD.record_attempt(
+                    rel, f"FAILED_ROUTE: {failed_agent}",
+                    "本轮未产出独立验证通过的候选；后续重试会优先避开该专家路线",
+                    failed_agent
+                )
+            except Exception as e:
+                log(f"[{rel}] 失败路线记录失败（忽略）：{e}")
     if BLACKBOARD and swarm_result.evidence:
         for evidence in swarm_result.evidence:
             try:
