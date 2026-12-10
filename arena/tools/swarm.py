@@ -57,7 +57,9 @@ def session_id(challenge_id: str, role: str) -> str:
     return f"ses_dactf_{digest}_{safe_role}"
 
 
-def _role_prompt(role: str, base_prompt: str, context: str = "") -> str:
+def _role_prompt(role: str, base_prompt: str, context: str = "",
+                 expert_agent: str = "") -> str:
+    """Build a role prompt with the selected specialist's least-privilege toolbox."""
     common = (
         "\n\n[DACTF SWARM CONTRACT]\n"
         "你正在处理一项明确授权的 CTF 题目附件或隔离靶场任务。"
@@ -105,8 +107,17 @@ def _role_prompt(role: str, base_prompt: str, context: str = "") -> str:
             "你的角色是 RESCUE。前序路线失败或验证未通过，请根据已证伪方向换一条独立路线；"
             "明确指出新路线与旧路线的差异，给出证据或具体 HANDOFF，不要编造 flag。"
         )
-    return base_prompt + common + "\n[ROLE: " + role.upper() + "]\n" + instruction + (
-        "\n\n[TEAM CONTEXT]\n" + context if context else ""
+    expert_name = (expert_agent or "").lower().removeprefix("ctf-")
+    try:
+        try:
+            from .expert_tools import tool_catalog
+        except ImportError:
+            from expert_tools import tool_catalog
+        toolbox = tool_catalog(expert_name)
+    except Exception:
+        toolbox = "\\n[DACTF TOOLBOX] 工具注册表不可用；本角色不得调用额外工具。"
+    return base_prompt + common + "\\n[ROLE: " + role.upper() + "]\\n" + instruction + toolbox + (
+        "\\n\\n[TEAM CONTEXT]\\n" + context if context else ""
     )
 
 
@@ -270,7 +281,7 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
         sid = session_id(challenge_id, f"{role}-{selected_agent}-{session_tag}")
         try:
             flag, output, returned_session = runner(
-                selected_agent, _role_prompt(role, prompt, context), selected_model,
+                selected_agent, _role_prompt(role, prompt, context, selected_agent), selected_model,
                 min(timeout, cfg.timeout_seconds), sid
             )
             return role, flag, output or "", returned_session or sid, selected_agent
