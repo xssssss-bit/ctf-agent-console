@@ -347,12 +347,19 @@ def _classify_challenge(root, rel, name):
 def _register(root, rel, name, entry):
     """Read challenge statement and attachment contents, then route and enqueue."""
     agent, why, _names, _clean = _classify_challenge(root, rel, name)
+    reset_retry = False
     with db_session() as c:
         row = c.execute("SELECT id,status FROM queue WHERE rel=?", (rel,)).fetchone()
         if row:
             if row["status"] in ("failed", "skipped", "queued"):
-                c.execute("UPDATE queue SET status='queued', agent=?, note=? WHERE rel=?",
-                          (agent, "重新投递/重新识别 · " + why, rel))
+                reset_retry = row["status"] in ("failed", "skipped")
+                if reset_retry:
+                    c.execute("UPDATE queue SET status='queued',agent=?,attempts=0,flag='',"
+                              "started=NULL,finished=NULL,session='',note=? WHERE rel=?",
+                              (agent, "重新投递/重新识别 · " + why, rel))
+                else:
+                    c.execute("UPDATE queue SET status='queued',agent=?,note=? WHERE rel=?",
+                              (agent, "重新投递/重新识别 · " + why, rel))
         else:
             c.execute("INSERT INTO queue(name,rel,agent,status,created,note) VALUES(?,?,?,'queued',?,?)",
                       (name, rel, agent, now(), "投递：" + entry + " · " + why))
@@ -360,7 +367,8 @@ def _register(root, rel, name, entry):
         board = _swarm_blackboard(root)
         payload = {"name": name, "rel": rel, "agent": agent, "source": "pipeline"}
         if hasattr(board, "refresh_task_payload"):
-            board.refresh_task_payload(str(rel), payload, max_attempts=3)
+            board.refresh_task_payload(str(rel), payload, max_attempts=3,
+                                       reset_attempts=reset_retry)
         else:
             board.enqueue_task(str(rel), str(rel), payload, max_attempts=3)
     except Exception as exc:
