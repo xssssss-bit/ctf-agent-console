@@ -121,7 +121,7 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
     )
     _, verification = call("verifier", verify_context)
     approved = bool(re.search(r"(?im)^\s*VERDICT\s*:\s*VERIFIED\s*$", verification))
-    if not approved and cfg.enable_rescue and len(roles) < cfg.max_roles:
+    if not approved and cfg.enable_rescue and len(roles) + 2 <= cfg.max_roles:
         rescue_flag, rescue = call("rescue", (recon + "\n" + solve + "\n" + verification)[-18000:])
         if rescue_flag:
             candidate = rescue_flag
