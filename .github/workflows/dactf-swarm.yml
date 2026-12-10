@@ -18,5 +18,10 @@ jobs:
           python-version: "3.13"
       - name: Compile arena tools
         run: python -m compileall -q arena/tools
+      - name: Compile console tools
+        run: python -m compileall -q console/tools
       - name: Run swarm unit tests
         run: python -m unittest discover -s arena/tools -p "test_*.py" -v
+      - name: Run archive safety tests
+        working-directory: console/tools
+        run: python -m unittest test_archive_safety -v
