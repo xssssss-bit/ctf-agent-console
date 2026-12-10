@@ -37,6 +37,15 @@ class SwarmUiTests(unittest.TestCase):
         self.assertIn('href="#/usage"', self.webui)
         self.assertIn("swarmTopologyCss", self.webui)
 
+    def test_workflow_renders_persisted_swarm_message_timeline(self):
+        self.assertIn("蜂群协作时间线", self.webui)
+        self.assertIn("a.messages", self.webui)
+        self.assertIn("flow-message-item", self.webui)
+        self.assertIn("m.sender", self.webui)
+        self.assertIn("m.recipient", self.webui)
+        self.assertIn("m.body", self.webui)
+        self.assertIn("空白不代表通信正常", self.webui)
+
     def test_workflow_renders_task_scoped_interactive_dag(self):
         self.assertIn("蜂群任务 DAG", self.webui)
         self.assertIn("flow-dag-lane", self.webui)
