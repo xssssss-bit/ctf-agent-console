@@ -154,7 +154,7 @@ class PipelineQueueSafetyTests(unittest.TestCase):
         with pipeline.db() as con:
             row = dict(con.execute("SELECT * FROM queue WHERE rel=?", (rel,)).fetchone())
         board = pipeline._swarm_blackboard(self.root)
-        owner = "pipeline-test"
+        owner = "pipeline-%s" % os.getpid()
         self.assertIsNotNone(board.claim_task(owner, lease_seconds=120, scope=rel))
         fake_result = SimpleNamespace(verified=False, roles_run=("recon",),
                                       routed_agents=("ctf-web",))
