@@ -510,6 +510,7 @@ def _run_opencode(root, row, log_path, timeout=900, prompt_text=None, model_over
         p = subprocess.Popen(argv, cwd=app, env=env, stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, text=False,
                              errors="replace", bufsize=1)
+        DACTF_PROCESS.register(row.get("session"), p)
         PIPE["procs"][row["id"]] = p
 
         def _pump():
@@ -537,6 +538,7 @@ def _run_opencode(root, row, log_path, timeout=900, prompt_text=None, model_over
             code = -9
         finally:
             th.join(timeout=6)
+            DACTF_PROCESS.unregister(row.get("session"), p)
             PIPE["procs"].pop(row["id"], None)
             meta["ended"] = now()
             meta["code"] = code
