@@ -294,3 +294,39 @@ python tools/monitor.py --interval 60 --max-parallel 3 --max-agent-parallel 6 --
 ```
 
 监控器的 SQLite 黑板队列现在实际参与派题：每道题使用赛事+题目唯一任务键，跨监控进程原子认领，运行期间持有租约，失败按 `--max-attempts` 有界重试；同一任务被其他监控实例持有时会进入等待态，完成后同步状态。
+
+
+## 专家工具箱（DACTF Expert Tool Registry）
+
+蜂群为每个专家提供独立的只读工具白名单，公共工具按角色授权，不再把所有专家视为同一工具权限。
+
+| 专家 | 专属/扩展工具 |
+|---|---|
+| Recon | 文件清单、文件头信息、SHA-256、字符串提取、文本检索、压缩包目录 |
+| Web | Recon 基础工具、文本解码 |
+| Crypto | SHA-256、字符串、熵分析、Base64/Hex/URL 解码 |
+| Pwn | ELF 头部静态识别、字符串、文件元信息；不执行题目二进制 |
+| Reverse | ELF 静态识别、字符串、文件元信息、压缩包目录 |
+| Misc | 熵分析、编码解码、压缩包目录、PCAP 全局头识别 |
+| Verifier / Rescue | 只读公共工具及跨领域静态检查 |
+
+### 调用方式
+
+从 `arena` 目录、在题目工作区内调用：
+
+```powershell
+python tools/expert_tools.py --workspace . --role recon --tool list_files
+python tools/expert_tools.py --workspace . --role crypto --tool entropy --path challenge.bin
+python tools/expert_tools.py --workspace . --role reverse --tool elf_info --path challenge.elf
+python tools/expert_tools.py --workspace . --role misc --tool archive_list --path challenge.zip
+```
+
+工具结果为 JSON。工具目录由 `swarm.py` 按实际派发的专家注入 Prompt；调用前还会在工具端再次校验角色白名单。
+
+### 当前边界
+
+- 仅限显式指定的本地题目工作区，拒绝工作区外路径。
+- 不联网、不发起端口扫描、不访问比赛平台、不提交 Flag。
+- 不执行题目二进制，不运行任意命令，不解压或写入附件。
+- 单文件读取上限 16 MiB；目录结果和输出条数有上限。
+- 这是应用层只读工具权限，不等同于 OS/Docker 沙箱。Agent 的 Shell 仍需后续接入进程级隔离；没有真正沙箱时不得把它描述为主机级安全边界。
