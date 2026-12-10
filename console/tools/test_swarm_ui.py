@@ -1,0 +1,38 @@
+# -*- coding: utf-8 -*-
+"""Regression checks for the DACTF swarm command-center UI."""
+from pathlib import Path
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class SwarmUiTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.webui = (ROOT / "console" / "tools" / "webui.py").read_text(encoding="utf-8")
+        cls.ctf_ui = (ROOT / "console" / "tools" / "ctf_ui.py").read_text(encoding="utf-8")
+
+    def test_swarm_nav_has_a_real_route(self):
+        self.assertIn('["swarm","蜂群指挥中心"', self.webui)
+        self.assertIn('swarm:["蜂群指挥中心","/swarm",viewSwarm]', self.webui)
+
+    def test_swarm_page_reads_the_read_only_state_api(self):
+        self.assertIn('jget("/api/swarm/state"', self.webui)
+        self.assertIn('if(CTPAGE==="swarm") swarmLoad(true)', self.webui)
+        self.assertIn("SWARM_EXCEPTIONS_ONLY", self.webui)
+
+    def test_glass_theme_is_default_and_preserved(self):
+        self.assertIn("localStorage.getItem('ac-theme')||'dark'", self.webui)
+        self.assertIn("lg-skin v4", self.ctf_ui)
+        self.assertIn("backdrop-filter:blur", self.ctf_ui)
+
+    def test_legacy_diagnostics_are_collapsed_not_deleted(self):
+        self.assertIn('高级诊断 / 历史考核', self.webui)
+        self.assertIn('["高级诊断 / 历史考核"]', self.webui)
+        self.assertIn('function viewEvidence()', self.webui)
+        self.assertIn('function viewConsole()', self.webui)
+
+
+if __name__ == "__main__":
+    unittest.main()
