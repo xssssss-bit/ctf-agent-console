@@ -1004,18 +1004,12 @@ def main() -> int:
 
     pool = futures.ThreadPoolExecutor(max_workers=max(1, opts.max_parallel))
     running: dict[str, futures.Future] = {}
-    # 同分类互斥。一个 worker session 是**一段连续的上下文**，两条同分类的题
-    # 同时投进去，模型会把 A 题的结论写进 B 题的推理里。实测代价：cid=21 的
-    # flag 被当成 cid=25 的答案提交（WrongAnswer），同时白吃一次 attempts。
-    # 所以分类级别串行，跨分类才并行 —— 并发收益来自「不同类同时推进」，
-    # 不是「同类开两个」。
-    _BUSY_CATS: set[str] = set()
-    _CAT_OF_REL: dict[str, str] = {}
+    # DACTF 已改为赛事+题目+角色独立 session；同分类题目不再共享上下文。
+    # 因此允许同类别并行，实际并发由 max_parallel 与全局 Agent semaphore 双重限流。
 
     def reap() -> None:
         for rel in [r for r, f in running.items() if f.done()]:
             fut = running.pop(rel)
-            _BUSY_CATS.discard(_CAT_OF_REL.pop(rel, ""))
             try:
                 fut.result()
             except Exception as e:
@@ -1046,17 +1040,12 @@ def main() -> int:
         """派一道题。返回 False 表示该分类的 worker 正忙，这题得等。"""
         rel = str(t.get("relevancyId"))
         cat = str(t.get("classifyName") or "").lower()
-        if cat in AGENT_OF and cat in _BUSY_CATS:
-            return False
         # 演练不能留痕。dry-run 也走这条路径，早先无条件写 running 导致
         # 演练一遍之后 state 里 13 条全是 running，下次启动报「回收孤儿」，
         # 而回收会把它们改成 failed、白吃一次 attempts 配额。
         if not opts.dry_run:
             st["tasks"].setdefault(rel, {})["status"] = "running"
             save_state(st)
-        if cat in AGENT_OF:
-            _BUSY_CATS.add(cat)
-            _CAT_OF_REL[rel] = cat
         running[rel] = pool.submit(solve_one, events_id, t, tok, st, opts)
         return True
 
@@ -1108,12 +1097,9 @@ def main() -> int:
                     futures.wait(list(running.values()), return_when=futures.FIRST_COMPLETED)
                     reap()
                 elif queue:
-                    # 队列不空、却没一个在跑 —— 分类锁没被释放（异常路径漏了）。
-                    # 清锁重试，还派不出去就保队列退出，别空转。
-                    _BUSY_CATS.clear()
-                    _CAT_OF_REL.clear()
+                    # 派发不再受分类锁限制；若没有运行任务却仍有队列，说明状态异常。
                     if not dispatch(queue.pop(0)):
-                        log(f"派发死锁，退出（队列剩 {len(queue)} 题）")
+                        log(f"派发异常，退出（队列剩 {len(queue)} 题）")
                         break
             log("单次扫描完成")
         else:
