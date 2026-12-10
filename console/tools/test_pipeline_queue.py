@@ -35,6 +35,13 @@ class PipelineQueueSafetyTests(unittest.TestCase):
         pipeline.CTF.DB = self.old_db
         self.tmp.cleanup()
 
+    def test_same_model_uses_one_shared_concurrency_gate(self):
+        first = pipeline._model_slot("provider/shared-model")
+        second = pipeline._model_slot("provider/shared-model")
+        other = pipeline._model_slot("provider/other-model")
+        self.assertIs(first, second)
+        self.assertIsNot(first, other)
+
     def test_db_session_closes_connection(self):
         with pipeline.db_session() as con:
             con.execute("SELECT 1")
@@ -114,7 +121,15 @@ class PipelineQueueSafetyTests(unittest.TestCase):
         with pipeline.db() as con:
             row = dict(con.execute("SELECT * FROM queue WHERE rel=?", (rel,)).fetchone())
 
+        for agent_name, model_name in (("ctf-web", "test-provider/web-model"),
+                                      ("ctf-verifier", "test-provider/verify-model")):
+            with open(os.path.join(self.root, ".opencode", "agents", agent_name + ".md"),
+                      "w", encoding="utf-8") as fh:
+                fh.write("---\\nname: " + agent_name + "\\nmodel: " + model_name + "\\n---\\n")
+
+        seen_models = []
         def fake_run(_root, role_row, role_log, timeout=900, prompt_text=None, model_override=None):
+            seen_models.append((role_row["agent"], model_override))
             prompt = prompt_text or ""
             if "[ROLE: VERIFIER]" in prompt:
                 output = "VERDICT: VERIFIED\n独立复核通过。"
@@ -135,6 +150,8 @@ class PipelineQueueSafetyTests(unittest.TestCase):
         self.assertTrue(result.verified)
         self.assertEqual(candidate, "flag{swarm_pipeline_test}")
         self.assertIn("VERDICT: VERIFIED", transcript)
+        self.assertIn(("ctf-web", "test-provider/web-model"), seen_models)
+        self.assertIn(("ctf-verifier", "test-provider/verify-model"), seen_models)
         agents = board.agents_for_task(rel)
         self.assertTrue(any(a["role"].startswith("recon/") for a in agents))
         self.assertTrue(any(a["role"].startswith("solver/") for a in agents))
