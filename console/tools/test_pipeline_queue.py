@@ -81,6 +81,13 @@ class PipelineQueueSafetyTests(unittest.TestCase):
         self.assertTrue(all(not thread.is_alive() for thread in threads))
         self.assertEqual(sum(row is not None for row in claimed), 1)
 
+    def test_provider_gate_is_shared_across_models_from_same_provider(self):
+        first = pipeline._provider_slot("provider-a/model-one")
+        second = pipeline._provider_slot("provider-a/model-two")
+        third = pipeline._provider_slot("provider-b/model-one")
+        self.assertIs(first, second)
+        self.assertIsNot(first, third)
+
     def test_claim_consumes_attempt_at_claim_time(self):
         row = pipeline._claim(self.tmp.name)
         self.assertIsNotNone(row)
