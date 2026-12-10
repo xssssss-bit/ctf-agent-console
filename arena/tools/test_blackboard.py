@@ -72,6 +72,38 @@ class BlackboardEvidenceTests(unittest.TestCase):
                 first.close()
                 second.close()
 
+    def test_concurrent_claimers_never_receive_same_task(self):
+        import threading
+        with tempfile.TemporaryDirectory() as temp:
+            path = os.path.join(temp, "queue.db")
+            first = Blackboard(path)
+            second = Blackboard(path)
+            barrier = threading.Barrier(2)
+            claims = []
+            errors = []
+
+            def claim(board, owner):
+                try:
+                    barrier.wait()
+                    claims.append(board.claim_task(owner, scope="event:task"))
+                except Exception as exc:
+                    errors.append(exc)
+
+            try:
+                first.enqueue_task("task-race", "event:task", {"id": "race"})
+                a = threading.Thread(target=claim, args=(first, "worker-a"))
+                b = threading.Thread(target=claim, args=(second, "worker-b"))
+                a.start()
+                b.start()
+                a.join(5)
+                b.join(5)
+                self.assertFalse(errors)
+                winners = [claim for claim in claims if claim is not None]
+                self.assertEqual(len(winners), 1)
+            finally:
+                first.close()
+                second.close()
+
     def test_task_retry_is_bounded_and_owner_checked(self):
         with tempfile.TemporaryDirectory() as temp:
             board = Blackboard(os.path.join(temp, "queue.db"))
