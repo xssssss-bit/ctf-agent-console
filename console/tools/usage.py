@@ -16,7 +16,7 @@ import sqlite3
 import time
 
 DB = os.path.expanduser(r"~\.local\share\opencode\opencode.db")
-CONSOLE_WHERE = "(id like 'ses_pipe%' or id like 'ses_web%' or id like 'ses_ctf%')"
+CONSOLE_WHERE = "(id like 'ses_pipe%' or id like 'ses_web%' or id like 'ses_ctf%' or id like 'ses_dactf%')"
 CACHE = {"t": 0, "data": None}
 
 COLS = ("tokens_input", "tokens_output", "tokens_reasoning", "tokens_cache_read", "tokens_cache_write", "cost")
@@ -148,17 +148,18 @@ def snapshot(force=False, scope="console"):
             for r in raw:
                 name = _mname(r[0])
                 a = agg.setdefault(name, {"model": name, "sessions": 0, "in": 0, "out": 0, "reason": 0,
-                                          "cache_r": 0, "cost": 0.0, "est": 0.0, "total": 0,
+                                          "cache_r": 0, "cache_w": 0, "cost": 0.0, "est": 0.0, "total": 0,
                                           "p_in": 0.0, "p_cache": 0.0, "p_out": 0.0})
                 a["sessions"] += r[1]
                 a["in"] += r[2] or 0
                 a["out"] += r[3] or 0
                 a["reason"] += r[4] or 0
                 a["cache_r"] += r[5] or 0
+                a["cache_w"] += r[6] or 0
                 a["total"] += (r[2] or 0) + (r[3] or 0) + (r[4] or 0) + (r[5] or 0) + (r[6] or 0)
                 a["cost"] = round(a["cost"] + (r[7] or 0), 4)
             for a in agg.values():
-                c, key = _cost(a["model"], a["in"], a["out"], a["reason"], a["cache_r"], 0, table)
+                c, key = _cost(a["model"], a["in"], a["out"], a["reason"], a["cache_r"], a["cache_w"], table)
                 a["est"] = round(c, 4)
                 p = table.get(key) or table.get("*") or {}
                 a["p_in"] = p.get("in", 0.0)
