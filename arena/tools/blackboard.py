@@ -380,7 +380,7 @@ class Blackboard:
     def message_brief(self, rel: str, recipient: str | None = None,
                       limit: int = 12) -> str:
         rows = self.messages_for(rel, recipient=recipient, limit=limit)
-        return "\\n".join(
+        return "\n".join(
             f"[{row['kind']} | {row['sender']} -> {row['recipient']}] {row['body'][:1800]}"
             for row in rows
         )
