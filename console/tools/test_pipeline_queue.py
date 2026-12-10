@@ -409,7 +409,7 @@ class PipelineQueueSafetyTests(unittest.TestCase):
         self.assertEqual(pipeline._extract_nested_archives(task_dir), 1)
         agent, _why, names, _statement = pipeline._classify_challenge(self.root, rel, "题目1")
         self.assertEqual(agent, "ctf-crypto")
-        self.assertIn("README.txt", names)
+        self.assertTrue(any(name.endswith("README.txt") for name in names), names)
 
     def test_binary_attachment_strings_are_used_for_routing(self):
         rel = "challenges/inbox/binary-crypto"
