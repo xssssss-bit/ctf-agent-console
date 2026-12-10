@@ -66,7 +66,7 @@ class ExpertToolTests(unittest.TestCase):
 
 
     def test_trusted_plugin_is_loaded_and_role_scoped(self):
-        (self.root / "program.bin").write_bytes(b"\\x7fELF" + b"\\x00" * 20)
+        (self.root / "program.bin").write_bytes(b"\x7fELF" + b"\x00" * 20)
         result = run_tool(str(self.root), "recon", "magic_header", "program.bin")
         self.assertTrue(result["plugin"])
         self.assertEqual(result["result"]["detected_type"], "ELF")
