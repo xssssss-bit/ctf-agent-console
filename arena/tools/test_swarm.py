@@ -17,7 +17,7 @@ class SwarmTests(unittest.TestCase):
                 barrier.wait()
                 return "flag{parallel}", "parallel branch evidence", session
             if "[ROLE: VERIFIER]" in prompt:
-                return None, "VERDICT: VERIFIED\nindependent reproduction", session
+                return None, "VERDICT: VERIFIED\nreproduced", session
             return None, "recon", session
 
         result = run_swarm("parallel-test", "ctf-misc", "ordinary misc task",
@@ -33,7 +33,7 @@ class SwarmTests(unittest.TestCase):
             if "[ROLE: SOLVER-ALT]" in prompt:
                 return "flag{survivor}", "independent evidence", session
             if "[ROLE: VERIFIER]" in prompt:
-                return None, "VERDICT: VERIFIED\nindependent reproduction", session
+                return None, "VERDICT: VERIFIED\nreproduced", session
             return None, "recon", session
 
         result = run_swarm("exception-isolation", "ctf-misc", "ordinary misc task",
@@ -77,29 +77,30 @@ class SwarmTests(unittest.TestCase):
         class FakeBoard:
             def __init__(self):
                 self.rows = []
+
             def publish_message(self, rel, sender, body, recipient="*", kind="update"):
                 self.rows.append({"rel": rel, "sender": sender, "body": body,
                                   "recipient": recipient, "kind": kind})
                 return True
+
             def message_brief(self, rel, recipient=None, limit=12):
                 rows = [x for x in self.rows if x["rel"] == rel and
                         (recipient is None or x["recipient"] in ("*", recipient))]
                 return "\n".join(x["sender"] + " -> " + x["recipient"] + ": " + x["body"]
-                                   for x in rows[-limit:])
+                                 for x in rows[-limit:])
 
         board = FakeBoard()
         verifier_prompts = []
 
         def runner(agent, prompt, model, timeout, session):
-            role = prompt.split("[ROLE: ", 1)[1].split("]", 1)[0]
-            if role == "RECON":
+            if "[ROLE: RECON]" in prompt:
                 return None, "recon discovered a local RSA key", session
-            if role.startswith("SOLVER"):
-                self.assertIn("recon discovered a local RSA key", prompt)
+            if "[ROLE: SOLVER]" in prompt:
+                self.assertIn("recon -> *: recon discovered a local RSA key", prompt)
                 return "flag{handoff}", "solver reproduced the key relation", session
-            if role == "VERIFIER":
+            if "[ROLE: VERIFIER]" in prompt:
                 verifier_prompts.append(prompt)
-                return None, "VERDICT: VERIFIED", session
+                return None, "VERDICT: VERIFIED\nindependent reproduction", session
             return None, "no candidate", session
 
         result = run_swarm("event:handoff-test", "ctf-crypto", "RSA challenge",
@@ -141,7 +142,7 @@ class SwarmTests(unittest.TestCase):
             if "[ROLE: SOLVER]" in prompt:
                 return "flag{real_candidate}", "reproduced with python solve.py", session
             if "[ROLE: VERIFIER]" in prompt:
-                return None, "VERDICT: VERIFIED\nindependent reproduction", session
+                return None, "VERDICT: VERIFIED\nindependent reproduction passed", session
             return None, "RECON_REPORT: attachment inventory complete", session
 
         result = run_swarm("challenge-2", "ctf-crypto", "base prompt",
@@ -161,7 +162,7 @@ class SwarmTests(unittest.TestCase):
                 if "flag{candidate_a}" in prompt:
                     return None, "VERDICT: REJECTED\nA did not reproduce", session
                 if "flag{candidate_b}" in prompt:
-                return None, "VERDICT: VERIFIED\nindependent reproduction", session
+                    return None, "VERDICT: VERIFIED\nB reproduced", session
             return None, "recon or rescue report", session
 
         result = run_swarm("challenge-3", "ctf-reverse", "base prompt",
@@ -204,7 +205,7 @@ class SwarmTests(unittest.TestCase):
                 if "flag{candidate_a}" in prompt:
                     return None, "VERDICT: REJECTED\nA not reproducible", session
                 if "flag{candidate_b}" in prompt:
-                return None, "VERDICT: VERIFIED\nindependent reproduction", session
+                    return None, "VERDICT: VERIFIED\nB independently reproduced", session
             return None, "recon report", session
 
         result = run_swarm("challenge-cross-domain", "ctf-web",
@@ -259,7 +260,7 @@ class SwarmTests(unittest.TestCase):
                 return "flag{rescued}", "independent rescue evidence", session
             if "[ROLE: VERIFIER]" in prompt:
                 calls.append("verifier")
-                return None, "VERDICT: VERIFIED\nindependent reproduction", session
+                return None, "VERDICT: VERIFIED\nreproduced", session
             return None, "unknown", session
 
         result = run_swarm("challenge-rescue", "ctf-misc", "plain attachment",
@@ -313,7 +314,7 @@ class SwarmTests(unittest.TestCase):
                 return "flag{candidate}", "candidate evidence", session
             if "[ROLE: VERIFIER]" in prompt:
                 verifier_agents.append(agent)
-                return None, "VERDICT: VERIFIED\nindependent reproduction", session
+                return None, "VERDICT: VERIFIED\nindependently reproduced", session
             return None, "recon report", session
 
         result = run_swarm("challenge-verifier", "ctf-misc", "ordinary misc puzzle",
