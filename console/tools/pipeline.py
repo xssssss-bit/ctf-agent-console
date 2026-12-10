@@ -272,12 +272,15 @@ def _magic(path):
 def _routing_evidence(root, rel, max_files=24, max_bytes=24000):
     """Collect bounded filenames and readable challenge text for evidence-based routing."""
     base = CTF.safe_join(root, rel)
-    names, snippets, seen = [], [], 0
+    names, snippets, seen, scanned = [], [], 0, 0
     for dp, dirs, files in os.walk(base):
         dirs[:] = [x for x in dirs if x not in ("work", ".git", "__pycache__")]
         for fn in sorted(files):
-            if fn in ("flag.txt", "writeup.md") or seen >= max_files:
+            if fn in ("flag.txt", "writeup.md"):
                 continue
+            if scanned >= max_files:
+                return names, "\\n".join(snippets)[:60000]
+            scanned += 1
             path = os.path.join(dp, fn)
             names.append(fn)
             try:
