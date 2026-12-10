@@ -356,6 +356,8 @@ def run_solver(agent: str, prompt: str, model: str, timeout: int,
     # 占着并发 slot 直到 30 分钟 timeout。
     out_f = tempfile.NamedTemporaryFile(mode="w+", suffix=".json", delete=False, encoding="utf-8")
     out_f.close()
+    if process_control.is_cancelled(session):
+        return None, "[CANCELLED] before process start", None
     process = None
     cancelled = False
     timed_out = False
@@ -379,6 +381,8 @@ def run_solver(agent: str, prompt: str, model: str, timeout: int,
                     timed_out = True
                     break
                 time.sleep(0.15)
+            if process_control.is_cancelled(process_key):
+                cancelled = True
             if cancelled or timed_out:
                 process_control.cancel_session(process_key)
                 try:
@@ -422,6 +426,8 @@ def run_swarm_solver(agent: str, prompt: str, model: str, timeout: int,
                      session: str | None = None) -> tuple[str | None, str, str | None]:
     """Run one swarm role under the process-wide model-call budget."""
     with AGENT_CALL_SEMAPHORE:
+        if process_control.is_cancelled(session):
+            return None, "[CANCELLED] before semaphore release", session
         return run_solver(agent, prompt, model, timeout, session=session)
 
 # run_swarm uses this hook after independent verification to stop sibling processes.
