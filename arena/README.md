@@ -349,3 +349,25 @@ python tools/sandbox.py --workspace "D:\\ctf-challenges\\event-123\\01-example" 
 蜂群现在支持候选答案到达后立即调用独立 Verifier；Verifier 明确返回 `VERDICT: VERIFIED` 时，调度器会请求取消同题其他 Solver，并通过进程注册表终止对应 OpenCode 进程树。普通测试 Runner 不提供取消钩子时，保持原有等待行为。
 
 **隔离范围说明：** 当前 Docker 沙箱覆盖注册的只读专家工具，不代表整个 OpenCode Agent 已在容器内运行。Agent 的主 Shell 尚未整体迁入 Docker；比赛平台访问与提交仍不由此沙箱处理。后续需要将完整 Agent 运行器容器化，才可称为全 Agent OS 级隔离。
+
+
+### 可插拔专家工具
+
+在 `arena/tools/plugins/` 中新增受信任的 Python 插件文件（必须导出 `register(registry)`），即可注册新工具；注册时必须明确声明专家角色白名单、工具描述和处理函数。工具注册中心会校验名称、角色、重复项和插件数量，并将插件工具一并显示在对应专家工具箱中。
+
+插件处理函数签名示例：
+
+```python
+def register(registry):
+    def inspect_header(path, query="", **kwargs):
+        with path.open("rb") as handle:
+            return {"header": handle.read(16).hex()}
+    registry.register(
+        "inspect_header",
+        ("recon", "misc"),
+        "Read a small file header.",
+        inspect_header,
+    )
+```
+
+插件目录中的代码属于受信任扩展代码；它会在 Docker 工具沙箱内执行。不要安装来源不明的插件。插件不能获得宿主机网络或可写题目目录权限。
