@@ -25,3 +25,6 @@ jobs:
       - name: Run archive safety tests
         working-directory: console/tools
         run: python -m unittest test_archive_safety -v
+      - name: Run console UI regression tests
+        working-directory: console/tools
+        run: python -m unittest test_archive_safety test_swarm_ui -v
