@@ -3,7 +3,7 @@ import json
 import pathlib
 import unittest
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
+ROOT = pathlib.Path(__file__).resolve().parents[1]
 AGENT_DIR = ROOT / ".opencode" / "agents"
 AGENTS = (
     "ctf-commander.md", "ctf-web.md", "ctf-crypto.md",
