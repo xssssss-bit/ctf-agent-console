@@ -1457,9 +1457,12 @@ def requeue(root, key):
         payload = {"name": row["name"], "rel": row["rel"],
                    "agent": agent, "source": "pipeline"}
         if hasattr(board, "refresh_task_payload"):
-            board.refresh_task_payload(str(row["rel"]), payload,
-                                       max_attempts=int(row.get("max_attempts") or 3),
-                                       reset_attempts=True)
+            refreshed = board.refresh_task_payload(
+                str(row["rel"]), payload,
+                max_attempts=int(row.get("max_attempts") or 3),
+                reset_attempts=True)
+            if not refreshed:
+                return {"ok": False, "msg": "蜂群任务状态刚发生变化，未执行重排；刷新页面后再试"}
         else:
             board.enqueue_task(str(row["rel"]), str(row["rel"]), payload,
                                max_attempts=int(row.get("max_attempts") or 3))
