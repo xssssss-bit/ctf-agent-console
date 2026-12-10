@@ -55,7 +55,7 @@ class SwarmTests(unittest.TestCase):
             if role == "VERIFIER":
                 verifier_calls += 1
                 verdict = "REJECTED" if verifier_calls == 1 else "VERIFIED"
-                return None, f"VERDICT: {verdict}\\nindependent review", session
+                return None, f"VERDICT: {verdict}\nindependent review", session
             if role == "RESCUE":
                 return "flag{rescued}", "new independent route", session
             return None, "no candidate", session
