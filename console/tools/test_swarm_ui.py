@@ -63,6 +63,12 @@ class SwarmUiTests(unittest.TestCase):
         self.assertIn("last_error", self.webui)
         self.assertIn("没有数据不代表 Agent 在线", self.webui)
 
+    def test_pipeline_labels_local_flags_separately_from_platform_acceptance(self):
+        self.assertIn("本地候选", self.webui)
+        self.assertIn("人工确认平台已接受", self.webui)
+        self.assertIn("本地已有 Flag", self.webui)
+        self.assertIn("本地候选 Flag", self.webui)
+
     def test_legacy_diagnostics_are_collapsed_not_deleted(self):
         self.assertIn('高级诊断 / 历史考核', self.webui)
         self.assertIn('["高级诊断 / 历史考核"]', self.webui)
