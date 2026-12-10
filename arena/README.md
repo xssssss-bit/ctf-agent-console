@@ -371,3 +371,21 @@ def register(registry):
 ```
 
 插件目录中的代码属于受信任扩展代码；它会在 Docker 工具沙箱内执行。不要安装来源不明的插件。插件不能获得宿主机网络或可写题目目录权限。
+
+
+### 专家角色与专属工具矩阵
+
+所有专家共享受限文件基础能力（列目录、文件元信息、SHA-256、字符串提取、文本检索）；每个角色再获得按任务域授权的专属工具。工具目录由蜂群按当前专家角色自动注入提示词，角色不能调用未授权工具。
+
+| 专家 | 专属工具 | 用途 |
+|---|---|---|
+| Recon 侦察 | `archive_list`、`magic_header`、`web_url_inventory` | 归档目录枚举（不解压）、文件类型识别、从本地材料提取 URL（不发请求） |
+| Web | `decode_text`、`archive_list`、`web_url_inventory` | 编码文本分析、归档清单、静态 URL/参数名提取（不访问网站） |
+| Crypto 密码学 | `entropy`、`decode_text`、`crypto_base64_candidates`、`crypto_xor_single_byte` | 熵分析、常见编码解码、Base64 候选识别、单字节 XOR 候选排序 |
+| Pwn 二进制利用分析 | `elf_info`、`pwn_elf_hardening` | ELF 头和 NX/PIE 线索静态检查；不运行二进制、不发起利用 |
+| Reverse 逆向 | `elf_info`、`pwn_elf_hardening`、`reverse_pe_info`、`archive_list` | ELF/PE 头、基础缓解标志、归档目录静态检查 |
+| Misc 综合 | `entropy`、`decode_text`、`archive_list`、`pcap_info`、`misc_pcap_summary`、`crypto_base64_candidates`、`crypto_xor_single_byte` | 文件熵、编码、PCAP/PCAPNG 元数据和常见谜题线索 |
+| Verifier 独立验证 | 各域只读检查工具 | 复核候选依据、静态检查文件特征；不把本地验证等同平台 Accepted |
+| Rescue 救援 | 各域只读检查工具 | 读取失败路线和证据后做有限补救，不扩大目标范围 |
+
+新增专家工具放在 `arena/tools/plugins/`，通过注册表声明角色授权；控制台展示和 Agent 提示词会读取同一份角色工具目录。插件为受信任代码，必须审查来源。所有内置插件只读本地题目文件，不联网、不写文件、不执行题目程序。工具覆盖不是“每个专家都能调用所有工具”：这是刻意的最小权限设计。
