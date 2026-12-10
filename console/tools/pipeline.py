@@ -173,6 +173,29 @@ def _unpack(path, dest):
     return archive_safety.safe_unpack(path, dest)
 
 
+def _extract_nested_archives(base, max_archives=8):
+    """Safely expose filenames/text inside archives uploaded as part of a folder."""
+    extracted = 0
+    for dp, dirs, files in os.walk(base):
+        dirs[:] = [name for name in dirs if name not in ("work", "_extracted", ".git")]
+        for fn in sorted(files):
+            if extracted >= max_archives:
+                return extracted
+            path = os.path.join(dp, fn)
+            if os.path.splitext(fn)[1].lower() not in (".zip", ".tar", ".gz", ".tgz", ".tar.gz"):
+                continue
+            try:
+                if os.path.getsize(path) > 80 * 1024 * 1024:
+                    continue
+                target = os.path.join(base, "_extracted", _safe(os.path.relpath(path, base), 80))
+                os.makedirs(target, exist_ok=True)
+                _unpack(path, target)
+                extracted += 1
+            except Exception:
+                continue
+    return extracted
+
+
 def ingest(root):
     """把 inbox 顶层条目搬进 challenges/inbox/<name>/，返回新认领的 rel 列表。"""
     src = inbox(root)
@@ -209,6 +232,7 @@ def ingest(root):
         try:
             if os.path.isdir(p):
                 shutil.move(p, dest)
+                _extract_nested_archives(dest)
             else:
                 os.makedirs(os.path.join(dest, "files"), exist_ok=True)
                 shutil.move(p, os.path.join(dest, "files", entry))
@@ -271,9 +295,15 @@ def _routing_evidence(root, rel, max_files=24, max_bytes=24000):
                         break
                     except UnicodeDecodeError:
                         continue
-                if decoded and sum(1 for ch in decoded if ch.isprintable() or ch in "\r\n\t") / max(1, len(decoded)) > 0.88:
+                if decoded and sum(1 for ch in decoded if ch.isprintable() or ch in "\\r\\n\\t") / max(1, len(decoded)) > 0.88:
                     snippets.append(decoded[:8000])
                     seen += 1
+                else:
+                    # Binary challenges often embed useful printable strings.
+                    strings = re.findall(rb"[ -~]{5,}", raw)
+                    if strings:
+                        snippets.append(" ".join(x.decode("ascii", "ignore") for x in strings)[:8000])
+                        seen += 1
             except Exception:
                 continue
     return names, "\n".join(snippets)[:60000]
