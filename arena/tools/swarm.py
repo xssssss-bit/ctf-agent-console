@@ -322,7 +322,10 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
         pulse = threading.Thread(target=heartbeat_loop, name="dactf-heartbeat", daemon=True)
         pulse.start()
         try:
-            flag, output, returned_session = runner(
+            active_runner = getattr(runner, "verifier_runner", None) if role == "verifier" else None
+            if not callable(active_runner):
+                active_runner = runner
+            flag, output, returned_session = active_runner(
                 selected_agent, _role_prompt(role, prompt, context, selected_agent), selected_model,
                 min(timeout, cfg.timeout_seconds), sid
             )
