@@ -597,11 +597,9 @@ def solve_one(events_id: str, task: dict, tok: str, st: dict, opts) -> dict:
     pretest_candidate = pre.get("flag")
     hints = list(pre.get("hints") or [])
     if pretest_candidate:
-        hints.append(
-            "快筛候选（未经独立验证，禁止直接提交）："
-            + str(pretest_candidate)
-            + "。请独立复现其来源；若证据不足，明确拒绝该候选。"
-        )
+        candidate_hint = swarm_mod.pretest_candidate_hint(pretest_candidate)
+        if candidate_hint:
+            hints.append(candidate_hint)
         # 消费本轮快筛命中，防止后续轮次继续走捷径。
         pre["flag"] = None
 
