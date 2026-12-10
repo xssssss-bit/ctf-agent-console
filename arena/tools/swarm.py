@@ -121,9 +121,9 @@ def route_experts(category: str, prompt: str) -> tuple[str, str, tuple[str, ...]
 
 
 _EVIDENCE_RE = re.compile(
-    r"(?im)^\\s*EVIDENCE\\s*:\\s*([^|\\n]{1,40})\\s*\\|\\s*"
-    r"([^|\\n]{1,240})\\s*\\|\\s*([^|\\n]{1,600})"
-    r"(?:\\s*\\|\\s*(0(?:\\.\\d+)?|1(?:\\.0+)?))?\\s*$"
+    r"(?im)^\s*EVIDENCE\s*:\s*([^|\n]{1,40})\s*\|\s*"
+    r"([^|\n]{1,240})\s*\|\s*([^|\n]{1,600})"
+    r"(?:\s*\|\s*(0(?:\.\d+)?|1(?:\.0+)?))?\s*$"
 )
 
 
@@ -134,7 +134,7 @@ def extract_evidence(transcript: str) -> tuple[dict, ...]:
     for match in _EVIDENCE_RE.finditer(transcript or ""):
         kind, source, summary, confidence = match.groups()
         value = " ".join((summary or "").split())
-        if re.search(r"(?i)flag\\s*\\{", value) or re.search(r"(?i)(bearer\\s+|token\\s*[:=])", value):
+        if re.search(r"(?i)flag\s*\{", value) or re.search(r"(?i)(bearer\s+|token\s*[:=])", value):
             continue
         key = (kind.strip().lower(), source.strip(), value)
         if key in seen:
