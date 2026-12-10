@@ -8,6 +8,22 @@ from blackboard import Blackboard
 
 
 class BlackboardEvidenceTests(unittest.TestCase):
+    def test_message_bus_is_task_scoped_and_recipient_filtered(self):
+        with tempfile.TemporaryDirectory() as temp:
+            board = Blackboard(os.path.join(temp, "board.db"))
+            try:
+                self.assertTrue(board.publish_message("event:1", "solver-a", "RSA modulus identified", recipient="verifier"))
+                self.assertTrue(board.publish_message("event:2", "solver-b", "different challenge"))
+                self.assertFalse(board.publish_message("event:1", "solver-a", "FLAG: flag{secret}"))
+                self.assertFalse(board.publish_message("event:1", "solver-a", "token=abc"))
+                verifier = board.messages_for("event:1", recipient="verifier")
+                self.assertEqual(len(verifier), 1)
+                self.assertEqual(verifier[0]["body"], "RSA modulus identified")
+                self.assertEqual(board.messages_for("event:2")[0]["sender"], "solver-b")
+                self.assertEqual(board.messages_for("event:1", recipient="solver-b"), [])
+            finally:
+                board.close()
+
     def test_evidence_is_deduplicated_and_queryable(self):
         with tempfile.TemporaryDirectory() as temp:
             board = Blackboard(os.path.join(temp, "board.db"))
