@@ -501,6 +501,7 @@ def _dec_line(b):
 
 _MODEL_SLOT_LOCK = threading.Lock()
 _MODEL_SLOTS = {}
+_PROVIDER_SLOTS = {}
 
 
 def _model_slot(model):
@@ -512,6 +513,19 @@ def _model_slot(model):
         if slot is None:
             slot = threading.BoundedSemaphore(limit)
             _MODEL_SLOTS[key] = slot
+        return slot
+
+
+def _provider_slot(model):
+    """Provider-wide gate also protects limits shared across that provider's models."""
+    value = str(model or "default").strip().lower()
+    provider = value.split("/", 1)[0] if "/" in value else value
+    limit = max(1, min(8, int(os.environ.get("DACTF_PROVIDER_CONCURRENCY", "2"))))
+    with _MODEL_SLOT_LOCK:
+        slot = _PROVIDER_SLOTS.get(provider)
+        if slot is None:
+            slot = threading.BoundedSemaphore(limit)
+            _PROVIDER_SLOTS[provider] = slot
         return slot
 
 
@@ -535,15 +549,23 @@ def _run_opencode(root, row, log_path, timeout=900, prompt_text=None, model_over
     with LOCK:
         PIPE["live"][row["id"]] = buf
         PIPE["meta"][row["id"]] = meta
-    slot = _model_slot(model)
+    provider_slot = _provider_slot(model)
+    model_slot = _model_slot(model)
     wait_started = time.time()
-    if not slot.acquire(timeout=max(1, int(timeout))):
+    if not provider_slot.acquire(timeout=max(1, int(timeout))):
         with io.open(log_path, "w", encoding="utf-8", errors="replace") as log:
-            log.write("MODEL_QUEUE_TIMEOUT: 等待模型并发槽位超时；任务未启动，可稍后重试。\n")
+            log.write("PROVIDER_QUEUE_TIMEOUT: 等待供应商并发槽位超时；任务未启动，可稍后重试。\\n")
         meta["ended"] = now()
         meta["code"] = -8
         return -8, time.time() - t0
-    meta["model_queue_wait_seconds"] = round(time.time() - wait_started, 3)
+    if not model_slot.acquire(timeout=max(1, int(timeout))):
+        provider_slot.release()
+        with io.open(log_path, "w", encoding="utf-8", errors="replace") as log:
+            log.write("MODEL_QUEUE_TIMEOUT: 等待模型并发槽位超时；任务未启动，可稍后重试。\\n")
+        meta["ended"] = now()
+        meta["code"] = -8
+        return -8, time.time() - t0
+    meta["provider_queue_wait_seconds"] = round(time.time() - wait_started, 3)
     try:
         with io.open(log_path, "w", encoding="utf-8", errors="replace") as log:
             log.write("$ " + " ".join(argv[:-1]) + " <prompt>\n")
@@ -591,7 +613,8 @@ def _run_opencode(root, row, log_path, timeout=900, prompt_text=None, model_over
         meta["code"] = -1
         raise
     finally:
-        slot.release()
+        model_slot.release()
+        provider_slot.release()
     if code != 0:
         _note_model_health(root, model, log_path)
     return code, time.time() - t0
