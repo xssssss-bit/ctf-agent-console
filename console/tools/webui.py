@@ -1931,9 +1931,9 @@ function viewDashboard(){
       <div class="stat"><span class="ico">${icon("M3 5h18l-7 8v6l-4 2v-8z")}</span>
         <div class="k">题库</div><div class="v">${chs.length}<small>题</small></div><div class="hint">${esc((CTF.event||"").split("/").pop())}</div></div>
       <div class="stat"><span class="ico">${icon("M5 13l4 4L19 7")}</span>
-        <div class="k">已有 flag</div><div class="v">${got}<small>题</small></div><div class="hint">覆盖率 ${chs.length?Math.round(got*100/chs.length):0}%</div></div>
+        <div class="k">本地已有 Flag</div><div class="v">${got}<small>题</small></div><div class="hint">覆盖率 ${chs.length?Math.round(got*100/chs.length):0}%</div></div>
       <div class="stat"><span class="ico">${icon("M4 5h16v14H4zM8 10l2.5 2L8 14M12.5 14H16")}</span>
-        <div class="k">流水线已出旗</div><div class="v">${pc.flag||0}<small>题</small></div><div class="hint">失败 ${pc.failed||0} · 在册 ${q.length}</div></div>
+        <div class="k">本地候选 Flag</div><div class="v">${pc.flag||0}<small>题</small></div><div class="hint">失败 ${pc.failed||0} · 在册 ${q.length}</div></div>
       <div class="stat"><span class="ico">${icon("M12 6v6l4 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18")}</span>
         <div class="k">队列</div><div class="v">${pend+run}<small>题</small></div><div class="hint">${PIPE_S&&PIPE_S.running?"运行中":"已停止"} · 等 ${pend} / 跑 ${run}</div></div>
     </div>`;
@@ -3365,7 +3365,7 @@ function mapTable(rows){
       return '<tr><td class="mono ellip" title="'+esc(r.origin||r.name)+'">'+esc(r.origin||'（按目录投递）'+'')+'</td>'+
       '<td><b>'+esc(r.name)+'</b>'+(same?'':'<div class="hintline">附件名不同，已绑定到本题</div>')+'</td>'+
       '<td class="mono">'+esc(r.agent||'')+'</td>'+
-      '<td><span class="tag '+(r.status==='flag'?'ok':r.status==='failed'?'bad':r.status==='running'?'run':'')+'">'+esc(r.status)+'</span></td>'+
+      '<td><span class="tag '+(r.status==='flag'?'ok':r.status==='failed'?'bad':r.status==='running'?'run':'')+'">'+(r.status==='flag'?'本地候选':r.status==='submitted'?'人工确认平台已接受':esc(r.status))+'</span></td>'+
       '<td class="mono">'+(r.flag?'<a href="#" data-cp="'+esc(r.flag)+'" onclick="event.preventDefault();cp(this.dataset.cp)" title="点击复制">'+esc(r.flag)+'</a>':'—')+'</td>'+
       '<td class="mono">'+esc(r.finished||r.created||'')+'</td></tr>';
     }).join('')+'</tbody></table></div>';
@@ -3377,7 +3377,7 @@ function pipeBody(){
     const secs=(r.started&&r.finished)?((new Date(r.finished)-new Date(r.started))/1000).toFixed(0)+'s':'—';
     return `<div class="pitem">
       <div class="ptop"><b>${esc(r.name)}</b>
-        <span class="tag ${tone}">${esc(st)}</span>
+        <span class="tag ${tone}">${st==='flag'?'本地候选':st==='submitted'?'人工确认平台已接受':esc(st)}</span>
         <span class="spacer"></span>
         <span class="note mono">${esc(r.agent)}</span></div>
       <div class="pmeta">
@@ -3392,7 +3392,7 @@ function pipeBody(){
         ${r.log?`<a href="#" data-log="${esc(r.log)}" onclick="event.preventDefault();pipeLog(this.dataset.log)">运行日志</a>`:''}
         ${r.has_wp?`<a href="#" onclick="event.preventDefault();pipePreview('${esc(r.rel)}')">看 writeup</a>`:''}
         <a href="#" onclick="event.preventDefault();pipeOpen('${esc(r.rel)}')">题目与附件</a>
-        <a href="#" onclick="event.preventDefault();pipeMark(${r.id},'submitted')">标记已提交</a>
+        <a href="#" onclick="event.preventDefault();pipeMark(${r.id},'submitted')">人工确认平台已接受</a>
         <a href="#" onclick="event.preventDefault();pipeMark(${r.id},'queued')">重新排队</a>
       </div></div>`;
   };
@@ -3445,7 +3445,7 @@ function pipeBody(){
         <span class="note">共 ${(S.queue||[]).length} 题在册</span></div>
       <div class="bd">
         <div class="pstats">
-          ${['queued','running','flag','failed'].map(k=>`<div class="pstat"><div class="k">${{queued:'排队',running:'执行',flag:'出旗',failed:'失败'}[k]}</div><div class="v">${c[k]||0}</div></div>`).join('')}
+          ${['queued','running','flag','failed'].map(k=>`<div class="pstat"><div class="k">${{queued:'排队',running:'执行',flag:'本地候选',failed:'失败'}[k]}</div><div class="v">${c[k]||0}</div></div>`).join('')}
         </div>
         <div class="note" style="margin-top:10px">每题一个独立会话（ses_pipe_*），对话可续；flag 落 flag.txt 并绑到该题，黑板同步记账。</div>
       </div>
