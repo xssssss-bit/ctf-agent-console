@@ -6,6 +6,42 @@ from swarm import run_swarm, session_id, route_experts, extract_evidence, build_
 
 
 class SwarmTests(unittest.TestCase):
+    def test_solver_branches_execute_concurrently(self):
+        import threading
+        barrier = threading.Barrier(2, timeout=3)
+        started = []
+
+        def runner(agent, prompt, model, timeout, session):
+            if "[ROLE: SOLVER" in prompt:
+                started.append(prompt.split("[ROLE: ", 1)[1].split("]", 1)[0])
+                barrier.wait()
+                return "flag{parallel}", "parallel branch evidence", session
+            if "[ROLE: VERIFIER]" in prompt:
+                return None, "VERDICT: VERIFIED\nreproduced", session
+            return None, "recon", session
+
+        result = run_swarm("parallel-test", "ctf-misc", "ordinary misc task",
+                           "test/model", 10, runner)
+        self.assertTrue(result.verified)
+        self.assertEqual(len(started), 2)
+        self.assertEqual(set(started), {"SOLVER", "SOLVER-ALT"})
+
+    def test_one_solver_exception_does_not_cancel_other_branch(self):
+        def runner(agent, prompt, model, timeout, session):
+            if "[ROLE: SOLVER]" in prompt:
+                raise RuntimeError("simulated worker crash")
+            if "[ROLE: SOLVER-ALT]" in prompt:
+                return "flag{survivor}", "independent evidence", session
+            if "[ROLE: VERIFIER]" in prompt:
+                return None, "VERDICT: VERIFIED\nreproduced", session
+            return None, "recon", session
+
+        result = run_swarm("exception-isolation", "ctf-misc", "ordinary misc task",
+                           "test/model", 10, runner)
+        self.assertTrue(result.verified)
+        self.assertEqual(result.flag, "flag{survivor}")
+        self.assertIn("AGENT_ERROR", result.transcript)
+
     def test_sessions_are_stable_and_isolated(self):
         self.assertEqual(session_id("challenge-1", "solver"),
                          session_id("challenge-1", "solver"))
