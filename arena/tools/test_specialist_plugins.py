@@ -63,6 +63,11 @@ class SpecialistPluginTests(unittest.TestCase):
 
 
 
+    def test_catalog_discloses_sandbox_is_manual_not_enforced(self):
+        catalog = tool_catalog("crypto", str(self.root))
+        self.assertIn("SANDBOX INTEGRATION STATUS: MANUAL ONLY", catalog)
+        self.assertIn("不能构成安全隔离", catalog)
+
     def test_specialist_catalogs_expose_only_assigned_plugin_tools(self):
         crypto = tool_catalog("crypto", str(self.root))
         web = tool_catalog("web", str(self.root))
