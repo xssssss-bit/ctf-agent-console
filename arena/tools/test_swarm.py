@@ -47,5 +47,25 @@ class SwarmTests(unittest.TestCase):
         self.assertEqual(result.roles_run, ("recon", "solver", "solver-alt", "verifier"))
 
 
+    def test_alternate_candidate_is_verified_before_rescue(self):
+        def runner(agent, prompt, model, timeout, session):
+            if "[ROLE: SOLVER]" in prompt:
+                return "flag{candidate_a}", "route A evidence", session
+            if "[ROLE: SOLVER-ALT]" in prompt:
+                return "flag{candidate_b}", "route B evidence", session
+            if "[ROLE: VERIFIER]" in prompt:
+                if "flag{candidate_a}" in prompt:
+                    return None, "VERDICT: REJECTED\nA did not reproduce", session
+                if "flag{candidate_b}" in prompt:
+                    return None, "VERDICT: VERIFIED\nB reproduced", session
+            return None, "recon or rescue report", session
+
+        result = run_swarm("challenge-3", "ctf-reverse", "base prompt",
+                           "test/model", 30, runner)
+        self.assertTrue(result.verified)
+        self.assertEqual(result.flag, "flag{candidate_b}")
+        self.assertEqual(result.roles_run, ("recon", "solver", "solver-alt", "verifier", "verifier"))
+
+
 if __name__ == "__main__":
     unittest.main()
