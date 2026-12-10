@@ -27,6 +27,13 @@ class SwarmUiTests(unittest.TestCase):
         self.assertIn("lg-skin v4", self.ctf_ui)
         self.assertIn("backdrop-filter:blur", self.ctf_ui)
 
+    def test_swarm_topology_and_usage_overview_are_present(self):
+        self.assertIn("蜂群协作拓扑", self.webui)
+        self.assertIn("近期消息活跃度", self.webui)
+        self.assertIn("模型用量速览", self.webui)
+        self.assertIn('href="#/usage"', self.webui)
+        self.assertIn("swarmTopologyCss", self.webui)
+
     def test_legacy_diagnostics_are_collapsed_not_deleted(self):
         self.assertIn('高级诊断 / 历史考核', self.webui)
         self.assertIn('["高级诊断 / 历史考核"]', self.webui)
