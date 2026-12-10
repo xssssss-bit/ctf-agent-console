@@ -116,7 +116,8 @@ def pid_alive(pid: int) -> bool:
 
 def read_pid() -> int | None:
     try:
-        return int(open(PID_FILE, encoding="utf-8").read().strip())
+        with open(PID_FILE, encoding="utf-8") as fh:
+            return int(fh.read().strip())
     except Exception:
         return None
 
@@ -149,7 +150,8 @@ def stop_monitor() -> int:
 def load_state() -> dict:
     if os.path.exists(STATE_FILE):
         try:
-            return json.load(open(STATE_FILE, encoding="utf-8"))
+            with open(STATE_FILE, encoding="utf-8") as fh:
+                return json.load(fh)
         except Exception:
             pass
     return {"eventsId": None, "baseline": False, "tasks": {}}
@@ -400,7 +402,8 @@ def run_solver(agent: str, prompt: str, model: str, timeout: int,
                 except subprocess.TimeoutExpired:
                     process.kill()
                     process.wait(timeout=3)
-        out = open(out_f.name, encoding="utf-8", errors="replace").read()
+        with open(out_f.name, encoding="utf-8", errors="replace") as fh:
+            out = fh.read()
         if cancelled:
             return None, "[CANCELLED] verifier approved another solver branch", None
         if timed_out:
