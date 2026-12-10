@@ -65,6 +65,29 @@ class PipelineQueueSafetyTests(unittest.TestCase):
         self.assertTrue(all(not thread.is_alive() for thread in threads))
         self.assertEqual(sum(row is not None for row in claimed), 1)
 
+    def test_claim_consumes_attempt_at_claim_time(self):
+        row = pipeline._claim(self.tmp.name)
+        self.assertIsNotNone(row)
+        with pipeline.db() as con:
+            current = con.execute("SELECT attempts,status FROM queue WHERE id=?", (row["id"],)).fetchone()
+        self.assertEqual(current["attempts"], 1)
+        self.assertEqual(current["status"], "running")
+
+    def test_stop_keeps_worker_handles_until_they_exit(self):
+        import threading
+        release = threading.Event()
+        worker = threading.Thread(target=release.wait, daemon=True)
+        worker.start()
+        pipeline.PIPE["threads"] = [worker]
+        try:
+            result = pipeline.stop()
+            self.assertEqual(result["active_workers"], 1)
+            self.assertIn(worker, pipeline.PIPE["threads"])
+        finally:
+            release.set()
+            worker.join(timeout=2)
+            pipeline.PIPE["threads"] = []
+
     def test_claim_refuses_exhausted_attempt_budget(self):
         with pipeline.db() as con:
             con.execute("UPDATE queue SET attempts=3,max_attempts=3,status='queued'")
