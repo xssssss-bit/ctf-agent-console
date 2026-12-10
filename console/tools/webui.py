@@ -891,6 +891,7 @@ class Handler(BaseHTTPRequestHandler):
             hint = ""
             url = ""
             split = True
+            folder = False
             for (fn2, d, f) in parts:
                 if f:
                     continue
@@ -906,10 +907,14 @@ class Handler(BaseHTTPRequestHandler):
                     name = val
                 elif fn2 == "split":
                     split = val not in ("0", "false", "")
-            if split and len(files) > 1 and not name:
+                elif fn2 == "folder":
+                    folder = val not in ("0", "false", "")
+            if folder:
+                res = PIPE.upload_folder_batch(root, files, hint=hint, url=url)
+            elif split and len(files) > 1 and not name:
                 res = PIPE.upload_many(root, files, True)
             else:
-                res = PIPE.upload(root, name, files)
+                res = PIPE.upload(root, name, files, hint=hint, url=url)
             if res.get("ok"):
                 res["auto"] = PIPE.ensure(root)
             return self._send(200 if res.get("ok") else 400, res)
@@ -2874,18 +2879,18 @@ function pipePick(e){
   const el=document.getElementById('pfiles');
   if(el) el.click();
 }
-function pipeUpload(list, name){
+function pipeUpload(list, name, folderMode){
   if(!list||!list.length) return;
   const box=document.getElementById('pname');
   const given=(name||(box&&box.value)||'').trim();
   const fd=new FormData();
-  if(given) fd.append('name', given);
+  if(given) fd.append('name', given);\n  if(folderMode) fd.append('folder','1');
   const sp=document.getElementById('psplit');
   fd.append('split', (sp&&sp.checked)?'1':'0');
   const hb=document.getElementById('phint'), ub=document.getElementById('purl');
   if(hb&&hb.value.trim()) fd.append('hint', hb.value.trim());
   if(ub&&ub.value.trim()) fd.append('url', ub.value.trim());
-  for(const f of list) fd.append('file', f, f.name);
+  for(const f of list) fd.append('file', f, folderMode?(f.webkitRelativePath||f.name):f.name);
   const el=document.getElementById('pdrop');
   if(el){ el.classList.add('hot'); el.querySelector('b').textContent='上传中…'; }
   fetch('/api/pipe/upload',{method:'POST',body:fd}).then(r=>r.json()).then(d=>{
@@ -3392,6 +3397,7 @@ function pipeBody(){
         ${r.log?`<a href="#" data-log="${esc(r.log)}" onclick="event.preventDefault();pipeLog(this.dataset.log)">运行日志</a>`:''}
         ${r.has_wp?`<a href="#" onclick="event.preventDefault();pipePreview('${esc(r.rel)}')">看 writeup</a>`:''}
         <a href="#" onclick="event.preventDefault();pipeOpen('${esc(r.rel)}')">题目与附件</a>
+        <a href="#" style="color:var(--bad)" onclick="event.preventDefault();pipeDel('${String(r.name||"").replace(/'/g,"&#39;")}')">删除题目</a>
         <a href="#" onclick="event.preventDefault();pipeMark(${r.id},'submitted')">人工确认平台已接受</a>
         <a href="#" onclick="event.preventDefault();pipeMark(${r.id},'queued')">重新排队</a>
       </div></div>`;
@@ -3409,8 +3415,8 @@ function pipeBody(){
           <div class="drop2" id="pdrop" ondragover="event.preventDefault();this.classList.add('hot')"
                ondragleave="this.classList.remove('hot')"
                ondrop="pipeDrop(event)" onclick="pipePick(event)">
-            <b>把题目文件拖到这里</b>
-            <span class="note">或点击选择文件（可多选：zip / exe / png / txt 都行，会自动建一道新题）</span>
+            <b>上传题目附件</b>
+            <span class="note">拖入文件或点击选择；支持 ZIP / TAR / EXE / PNG / TXT 等。可多选。</span>
             <div class="nameline" onclick="event.stopPropagation()"><span class="note">题名（可选）</span>
               <input id="pname" placeholder="留空 = 用附件名当题名；附件名和题目名不一样时，在这里填题目名" style="flex:1">
             </div>
@@ -3421,8 +3427,14 @@ function pipeBody(){
               <textarea id="phint" rows="2" placeholder="出题人给的提示、你已知的线索、要它先试什么（会写进题目.md，prompt 里优先按它想）" style="flex:1;resize:vertical"></textarea>
             </div>
             <input id="pfiles" type="file" multiple style="display:none" onchange="pipeUpload(this.files)">
-            <label class="note" onclick="event.stopPropagation()" style="display:inline-flex;align-items:center;gap:6px;margin-top:8px;cursor:pointer">
-              <input type="checkbox" id="psplit" checked style="width:auto"> 多选时每个文件各建一道题</label>
+            <input id="pdir" type="file" webkitdirectory directory multiple style="display:none" onchange="pipeUpload(this.files,'',true)">
+            <div class="rowbtns" onclick="event.stopPropagation()" style="margin-top:8px">
+              <button class="sm ghost" type="button" onclick="document.getElementById('pfiles').click()">选择附件</button>
+              <button class="sm ghost" type="button" onclick="document.getElementById('pdir').click()">选择文件夹（批量题目）</button>
+              <label class="note" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer">
+                <input type="checkbox" id="psplit" checked style="width:auto"> 多选文件时每个文件各建一道题</label>
+            </div>
+            <span class="note">文件夹模式：将文件夹内的一级子目录分别作为独立题目；若只选择一道题的文件夹，则整夹合并为一道题。</span>
           </div>
           <div class="rowbtns">
             <button class="primary" onclick="pipeStart()">启动流水线</button>
