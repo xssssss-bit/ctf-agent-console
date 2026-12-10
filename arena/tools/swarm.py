@@ -33,6 +33,8 @@ class SwarmResult:
     reason: str = ""
     evidence: tuple[dict, ...] = ()
     routed_agents: tuple[str, ...] = ()
+    failed_agents: tuple[str, ...] = ()
+    task_graph: tuple[dict, ...] = ()
 
 
 Runner = Callable[[str, str, str, int, Optional[str]], tuple[Optional[str], str, Optional[str]]]
@@ -109,12 +111,21 @@ def route_experts(category: str, prompt: str) -> tuple[str, str, tuple[str, ...]
     base = (category or "").lower().replace("ctf-", "").strip()
     if base not in _AGENT_FOR:
         base = "misc"
-    ranked = sorted(scores, key=lambda d: (scores[d], d == base), reverse=True)
+    failed = set(re.findall(r"(?i)FAILED_ROUTE\\s*:\\s*ctf-(web|crypto|pwn|reverse|misc)", text))
+    available = [domain for domain in _DOMAIN_KEYWORDS if domain not in failed]
+    if not available:
+        available = list(_DOMAIN_KEYWORDS)
+    ranked = sorted(available, key=lambda d: (scores[d], d == base), reverse=True)
     strongest = ranked[0]
-    primary = strongest if strongest != base and scores[strongest] >= 2 else base
-    secondary = next((d for d in ranked if d != primary and scores[d] >= 2), base)
-    if secondary == primary:
-        secondary = base if base != primary else primary
+    if base in available:
+        primary = strongest if strongest != base and scores[strongest] >= 2 else base
+    else:
+        primary = strongest if scores[strongest] else ("misc" if "misc" in available else available[0])
+    secondary = next((d for d in ranked if d != primary and scores[d] >= 2), None)
+    if secondary is None:
+        secondary = base if base in available and base != primary else next(
+            (d for d in available if d != primary), primary
+        )
     ordered = []
     for domain in (primary, secondary):
         expert = _AGENT_FOR[domain]
@@ -149,6 +160,32 @@ def extract_evidence(transcript: str) -> tuple[dict, ...]:
     return tuple(found[:40])
 
 
+
+def build_task_graph(parallel_solvers: int = 2) -> tuple[dict, ...]:
+    """Return the challenge DAG; rescue is gated behind completed verifier branches."""
+    count = max(1, min(2, int(parallel_solvers)))
+    nodes = [{"id": "recon", "role": "recon", "depends_on": []}]
+    verifier_ids = []
+    for index in range(count):
+        suffix = "a" if index == 0 else "b"
+        solver_id = "solver-" + suffix
+        verifier_id = "verifier-" + suffix
+        nodes.append({"id": solver_id, "role": "solver" if index == 0 else "solver-alt",
+                      "depends_on": ["recon"]})
+        nodes.append({"id": verifier_id, "role": "verifier", "depends_on": [solver_id]})
+        verifier_ids.append(verifier_id)
+    nodes.append({"id": "rescue", "role": "rescue", "depends_on": verifier_ids})
+    nodes.append({"id": "rescue-verifier", "role": "verifier", "depends_on": ["rescue"]})
+    return tuple(nodes)
+
+
+def ready_task_ids(graph: tuple[dict, ...], completed: set[str]) -> tuple[str, ...]:
+    """Tasks are runnable only after all dependency nodes have completed."""
+    return tuple(node["id"] for node in graph
+                 if node["id"] not in completed
+                 and set(node.get("depends_on", ())).issubset(completed))
+
+
 def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
               timeout: int, runner: Runner,
               config: SwarmConfig | None = None) -> SwarmResult:
@@ -165,6 +202,7 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
 
     roles: list[str] = []
     transcript: list[str] = []
+    failed_agents: list[str] = []
     last_session: Optional[str] = None
 
     primary_agent, secondary_agent, routed_agents = route_experts(agent, prompt)
@@ -193,7 +231,11 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
         return flag, output
 
     _, recon = call("recon")
-    solver_roles = ["solver", "solver-alt"][:cfg.parallel_solvers]
+    dag = build_task_graph(cfg.parallel_solvers)
+    completed_nodes = {"recon"}
+    ready_solvers = ready_task_ids(dag, completed_nodes)
+    solver_roles = [next(node["role"] for node in dag if node["id"] == node_id)
+                    for node_id in ready_solvers if node_id.startswith("solver-")]
     # Reserve two role slots for a possible rescue and its verifier.
     if len(roles) + len(solver_roles) + 2 > cfg.max_roles:
         solver_roles = solver_roles[:max(1, cfg.max_roles - len(roles) - 2)]
@@ -210,19 +252,32 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
         solver_outputs.append(f"===== {role.upper()} [{selected_agent}] =====\n{output}")
         if flag and all(existing != flag for existing, _ in candidates):
             candidates.append((flag, selected_agent))
+        elif not flag and selected_agent not in failed_agents:
+            failed_agents.append(selected_agent)
     transcript.extend(solver_outputs)
     solve = "\n\n".join(solver_outputs)
+    completed_nodes.update(
+        "solver-" + ("a" if role == "solver" else "b") for role in solver_roles
+    )
 
     if not candidates and cfg.enable_rescue and len(roles) + 2 <= cfg.max_roles:
+        if "rescue" not in ready_task_ids(dag, completed_nodes):
+            completed_nodes.update(node["id"] for node in dag
+                                   if node["id"].startswith("verifier-") and node["id"] not in completed_nodes)
         rescue_flag, rescue = call("rescue", (recon + "\n" + solve)[-16000:])
         if rescue_flag:
             candidates.append((rescue_flag, role_agents["rescue"]))
             solve = rescue
+        else:
+            rescue_agent = role_agents["rescue"]
+            if rescue_agent not in failed_agents:
+                failed_agents.append(rescue_agent)
 
     if not candidates:
         return SwarmResult(None, "\n\n".join(transcript), last_session,
                            False, tuple(roles), "no solver or rescue candidate",
-                           extract_evidence("\n".join(transcript)), routed_agents)
+                           extract_evidence("\n".join(transcript)), routed_agents,
+                           tuple(failed_agents), dag)
 
     verification = ""
     approved = False
@@ -239,10 +294,15 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
         )
         _, verification = call("verifier", verify_context, verifier_agent)
         approved = bool(re.search(r"(?im)^\s*VERDICT\s*:\s*VERIFIED\s*$", verification))
+        node_id = "verifier-" + ("a" if source_agent == primary_agent else "b")
+        completed_nodes.add(node_id)
+        if not approved and source_agent not in failed_agents:
+            failed_agents.append(source_agent)
         if approved:
             return SwarmResult(candidate, "\n\n".join(transcript), last_session,
                                True, tuple(roles), "independent verifier approved",
-                               extract_evidence("\n".join(transcript)), routed_agents)
+                               extract_evidence("\n".join(transcript)), routed_agents,
+                               tuple(failed_agents), dag)
 
     if not approved and cfg.enable_rescue and len(roles) + 2 <= cfg.max_roles:
         rescue_flag, rescue = call("rescue", (recon + "\n" + solve + "\n" + verification)[-18000:])
@@ -257,6 +317,9 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
                 "\n\n新求解证据：\n" + rescue[-16000:]
             ), verifier_agent)
             approved = bool(re.search(r"(?im)^\s*VERDICT\s*:\s*VERIFIED\s*$", verification))
+            completed_nodes.add("rescue-verifier")
+            if not approved and rescue_agent not in failed_agents:
+                failed_agents.append(rescue_agent)
 
     return SwarmResult(
         candidate if approved else None,
@@ -266,5 +329,7 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
         tuple(roles),
         "independent verifier approved" if approved else "verification did not explicitly pass",
         extract_evidence("\n".join(transcript)),
-        routed_agents
+        routed_agents,
+        tuple(failed_agents),
+        dag
     )
