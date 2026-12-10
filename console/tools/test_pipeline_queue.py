@@ -70,6 +70,39 @@ class PipelineQueueSafetyTests(unittest.TestCase):
         self.assertFalse(board.refresh_task_payload(rel, first, max_attempts=3))
         self.assertEqual(board.task_status(rel)["owner"], "test-owner")
 
+    def test_manual_requeue_reclassifies_and_resets_both_retry_budgets(self):
+        rel = "challenges/inbox/manual-retry"
+        task_dir = os.path.join(self.root, *rel.split("/"))
+        os.makedirs(os.path.join(task_dir, "files"), exist_ok=True)
+        with open(os.path.join(task_dir, "题目.md"), "w", encoding="utf-8") as fh:
+            fh.write("# challenge\\nRSA modulus and ciphertext\\n")
+        with open(os.path.join(task_dir, "files", "challenge.txt"), "w", encoding="utf-8") as fh:
+            fh.write("RSA private exponent and ciphertext")
+        with pipeline.db() as con:
+            con.execute("UPDATE queue SET name='retry-test',rel=?,agent='ctf-misc',"
+                        "status='failed',attempts=3,max_attempts=3,flag='old',"
+                        "started='old',finished='old',session='old-session'",
+                        (rel,))
+            row_id = con.execute("SELECT id FROM queue WHERE rel=?", (rel,)).fetchone()["id"]
+        board = pipeline._swarm_blackboard(self.root)
+        board.enqueue_task(rel, rel, {"agent": "ctf-misc"}, max_attempts=3)
+        board.claim_task("old-owner", scope=rel)
+        board.fail_task(rel, "old-owner", "exhausted")
+        result = pipeline.requeue(self.root, row_id)
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["agent"], "ctf-crypto")
+        with pipeline.db() as con:
+            row = con.execute("SELECT status,agent,attempts,flag,session FROM queue WHERE id=?",
+                              (row_id,)).fetchone()
+        self.assertEqual(row["status"], "queued")
+        self.assertEqual(row["agent"], "ctf-crypto")
+        self.assertEqual(row["attempts"], 0)
+        self.assertEqual(row["flag"], "")
+        self.assertEqual(row["session"], "")
+        task = board.task_status(rel)
+        self.assertEqual(task["status"], "queued")
+        self.assertEqual(task["attempts"], 0)
+
     def test_terminal_blackboard_task_can_be_requeued_with_new_category(self):
         board = pipeline._swarm_blackboard(self.root)
         rel = "challenges/inbox/terminal-refresh"
