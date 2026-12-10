@@ -352,7 +352,13 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
         if "rescue" not in ready_task_ids(dag, completed_nodes):
             completed_nodes.update(node["id"] for node in dag
                                    if node["id"].startswith("verifier-") and node["id"] not in completed_nodes)
-        rescue_flag, rescue = call("rescue", (recon + "\n" + solve)[-16000:])
+        rescue_context = recon + "\n" + solve
+        if blackboard is not None:
+            try:
+                rescue_context += "\n\n[TEAM MESSAGE BUS]\n" + blackboard.message_brief(challenge_id, limit=20)
+            except Exception:
+                pass
+        rescue_flag, rescue = call("rescue", rescue_context[-18000:])
         completed_nodes.add("rescue")
         if rescue_flag:
             candidates.append((rescue_flag, role_agents["rescue"], "rescue"))
@@ -377,7 +383,7 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
         verify_context = (
             "请只验证以下指定候选，不要因其他候选存在而自动通过。\n"
             "指定候选 flag: " + candidate +
-            "\n\n求解过程与证据：\n" + solve[-16000:]
+            "\n\n求解过程与证据：\n" + solve[-14000:] + "\n\n[TEAM MESSAGE BUS]\n" + verifier_brief[-8000:]
         )
         node_id = ("rescue-verifier" if source_role == "rescue" else
                    "verifier-" + {"solver": "a", "solver-alt": "b", "solver-tertiary": "c"}.get(source_role, "a"))
@@ -403,7 +409,13 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
                                False, tuple(roles), "DAG dependencies blocked rescue",
                                extract_evidence("\n".join(transcript)), routed_agents,
                                tuple(failed_agents), dag)
-        rescue_flag, rescue = call("rescue", (recon + "\n" + solve + "\n" + verification)[-18000:])
+        rescue_context = recon + "\n" + solve + "\n" + verification
+        if blackboard is not None:
+            try:
+                rescue_context += "\n\n[TEAM MESSAGE BUS]\n" + blackboard.message_brief(challenge_id, limit=20)
+            except Exception:
+                pass
+        rescue_flag, rescue = call("rescue", rescue_context[-20000:])
         completed_nodes.add("rescue")
         if rescue_flag:
             candidate = rescue_flag
