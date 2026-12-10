@@ -175,8 +175,8 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
     }
 
     def invoke(role: str, context: str = "", agent_override: str | None = None):
-        sid = session_id(challenge_id, f"{role}-{selected_agent}")
         selected_agent = agent_override or role_agents.get(role, agent)
+        sid = session_id(challenge_id, f"{role}-{selected_agent}")
         flag, output, returned_session = runner(
             selected_agent, _role_prompt(role, prompt, context), model,
             min(timeout, cfg.timeout_seconds), sid
