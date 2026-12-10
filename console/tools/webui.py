@@ -3417,11 +3417,12 @@ function mapTable(rows){
 function pipeBody(){
   const S=PIPE_S, c=S.counts||{};
   const card=(r)=>{
-    const st=r.status, tone=st==='flag'?'ok':st==='failed'?'bad':st==='running'?'':'';
+    const st=r.status, label=r.orphaned?'中断待恢复':(st==='flag'?'本地候选':st==='submitted'?'人工确认平台已接受':st);
+    const tone=r.orphaned?'warn':st==='flag'?'ok':st==='failed'?'bad':st==='running'?'':'';
     const secs=(r.started&&r.finished)?((new Date(r.finished)-new Date(r.started))/1000).toFixed(0)+'s':'—';
     return `<div class="pitem">
       <div class="ptop"><b>${esc(r.name)}</b>
-        <span class="tag ${tone}">${st==='flag'?'本地候选':st==='submitted'?'人工确认平台已接受':esc(st)}</span>
+        <span class="tag ${tone}">${esc(label)}</span>
         <span class="spacer"></span>
         <span class="note mono">${esc(r.agent)}</span></div>
       <div class="pmeta">
@@ -3446,7 +3447,7 @@ function pipeBody(){
   <div class="grid2">
     <div class="card">
       <div class="hd"><h2>投递与调度</h2><span class="spacer"></span>
-        <span class="tag ${((S.counts||{}).running>0?'ok run':'idle')}"><i></i>${((S.counts||{}).running>0?'执行中':S.running?'调度器待命':'已停止')}</span></div>
+        <span class="tag ${((S.counts||{}).orphaned>0?'warn':(S.counts||{}).running>0?'ok run':'idle')}"><i></i>${((S.counts||{}).orphaned>0?'任务中断待恢复':(S.counts||{}).running>0?'执行中':S.running?'调度器待命':'已停止')}</span></div>
       <div class="bd">
         <div class="pipebox">
           <div class="note">监听的 INBOX</div>
@@ -3497,7 +3498,7 @@ function pipeBody(){
         <span class="note">共 ${(S.queue||[]).length} 题在册</span></div>
       <div class="bd">
         <div class="pstats">
-          ${['queued','running','flag','failed'].map(k=>`<div class="pstat"><div class="k">${{queued:'排队',running:'执行',flag:'本地候选',failed:'失败'}[k]}</div><div class="v">${c[k]||0}</div></div>`).join('')}
+          ${['queued','running','orphaned','flag','failed'].map(k=>`<div class="pstat"><div class="k">${{queued:'排队',running:'执行',orphaned:'中断待恢复',flag:'本地候选',failed:'失败'}[k]}</div><div class="v">${c[k]||0}</div></div>`).join('')}
         </div>
         <div class="note" style="margin-top:10px">每题一个独立会话（ses_pipe_*），对话可续；flag 落 flag.txt 并绑到该题，黑板同步记账。</div>
       </div>
