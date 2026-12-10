@@ -1987,9 +1987,8 @@ function swarmRender(){
 
   const roleDefs=[["总指挥","ctf-commander",50,12],["侦察专家","recon",18,42],["Web 专家","web",34,78],["Crypto 专家","crypto",50,88],["Pwn 专家","pwn",66,78],["Reverse 专家","reverse",82,42],["Misc 专家","misc",50,52],["独立验证","verifier",50,25],["救援专家","rescue",82,12]];
   const agents=d.agents||[], agentCounts=d.agent_counts||{};
-  const roleAliases={solver:"web", "solver-alt":"crypto", "solver-tertiary":"misc"};
   const nodes=roleDefs.map(([label,key,x,y])=>{
-    const matches=agents.filter(a=>a.role===key || roleAliases[a.role]===key);
+    const matches=agents.filter(a=>String(a.role||"").split("/").some(part=>part===key || part==="ctf-"+key));
     const active=matches.some(a=>a.status==="running"), stale=matches.some(a=>a.status==="stale");
     const failed=matches.some(a=>a.status==="failed");
     const status=active?"运行中":stale?"心跳过期":failed?"执行失败":matches.length?"已结束":"空闲";
