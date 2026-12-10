@@ -62,8 +62,9 @@ PID_FILE = os.path.join(ROOT, ".cf_monitor.pid")
 LOG_FILE = os.path.join(ROOT, "monitor.log")
 LOCK = threading.Lock()
 SUBMIT_LOCK = threading.Lock()
-# 全局模型调用闸门：题目并发与单题双路 solver 相乘时，仍限制总 Agent 进程数。
-AGENT_CALL_SEMAPHORE = threading.BoundedSemaphore(9)
+# 总调用预算仍为 9：预留 2 个验证槽，避免 solver 长时间占满全部 permit。
+AGENT_CALL_SEMAPHORE = threading.BoundedSemaphore(7)
+VERIFIER_CALL_SEMAPHORE = threading.BoundedSemaphore(2)
 
 AGENT_OF = {
     "misc": "ctf-misc",
@@ -428,13 +429,24 @@ def run_solver(agent: str, prompt: str, model: str, timeout: int,
 
 def run_swarm_solver(agent: str, prompt: str, model: str, timeout: int,
                      session: str | None = None) -> tuple[str | None, str, str | None]:
-    """Run one swarm role under the process-wide model-call budget."""
+    """Run solver/recon/rescue roles under the shared solver-call budget."""
     with AGENT_CALL_SEMAPHORE:
         if process_control.is_cancelled(session):
             return None, "[CANCELLED] before semaphore release", session
         return run_solver(agent, prompt, model, timeout, session=session)
 
-# run_swarm uses this hook after independent verification to stop sibling processes.
+
+def run_swarm_verifier(agent: str, prompt: str, model: str, timeout: int,
+                       session: str | None = None) -> tuple[str | None, str, str | None]:
+    """Use reserved permits so solver fan-out cannot starve independent verification."""
+    with VERIFIER_CALL_SEMAPHORE:
+        if process_control.is_cancelled(session):
+            return None, "[CANCELLED] before verifier permit", session
+        return run_solver(agent, prompt, model, timeout, session=session)
+
+
+# run_swarm dispatches verifier calls to the reserved pool when this hook exists.
+run_swarm_solver.verifier_runner = run_swarm_verifier
 run_swarm_solver.cancel_session = process_control.cancel_session
 run_swarm_solver.reset_session = process_control.reset_session
 
