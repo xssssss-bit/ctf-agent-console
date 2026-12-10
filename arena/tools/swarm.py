@@ -10,6 +10,8 @@ from __future__ import annotations
 import concurrent.futures
 import hashlib
 import re
+import threading
+import time
 from dataclasses import dataclass
 from typing import Callable, Optional
 
@@ -287,15 +289,48 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
             cfg.rescue_model if role == "rescue" else model
         )
         sid = session_id(challenge_id, f"{role}-{selected_agent}-{session_tag}")
+        started = getattr(blackboard, "agent_started", None)
+        heartbeat = getattr(blackboard, "agent_heartbeat", None)
+        finished = getattr(blackboard, "agent_finished", None)
+        stop_heartbeat = threading.Event()
+        if callable(started):
+            try:
+                started(sid, challenge_id, role, selected_model)
+            except Exception:
+                pass
+
+        def heartbeat_loop():
+            while not stop_heartbeat.wait(5):
+                if callable(heartbeat):
+                    try:
+                        heartbeat(sid)
+                    except Exception:
+                        pass
+
+        pulse = threading.Thread(target=heartbeat_loop, name="dactf-heartbeat", daemon=True)
+        pulse.start()
         try:
             flag, output, returned_session = runner(
                 selected_agent, _role_prompt(role, prompt, context, selected_agent), selected_model,
                 min(timeout, cfg.timeout_seconds), sid
             )
+            if callable(finished):
+                try:
+                    finished(sid, "succeeded")
+                except Exception:
+                    pass
             return role, flag, output or "", returned_session or sid, selected_agent
         except Exception as exc:
             # One specialist crashing must not cancel the other independent paths.
+            if callable(finished):
+                try:
+                    finished(sid, "failed", f"{type(exc).__name__}: {exc}")
+                except Exception:
+                    pass
             return role, None, f"AGENT_ERROR: {type(exc).__name__}: {exc}", sid, selected_agent
+        finally:
+            stop_heartbeat.set()
+            pulse.join(timeout=1)
 
     def call(role: str, context: str = "", agent_override: str | None = None,
              session_tag: str = ""):
