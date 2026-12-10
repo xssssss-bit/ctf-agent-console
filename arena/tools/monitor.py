@@ -1050,8 +1050,26 @@ def main() -> int:
             scope=task_id
         )
         if claim is None:
-            log(f"[{rel}] durable queue 未取得租约，跳过重复派发")
-            return {"status": "queue-busy"}
+            queue_state = BLACKBOARD.task_status(task_id) or {}
+            ent = st["tasks"].setdefault(rel, {})
+            if queue_state.get("status") == "running":
+                ent.update(status="queue-wait",
+                           error="another monitor currently owns the durable lease",
+                           updated=time.strftime("%F %T"))
+            elif queue_state.get("status") == "done":
+                ent.update(status="solved-local",
+                           error="completed by another monitor instance",
+                           updated=time.strftime("%F %T"))
+            elif queue_state.get("status") == "dead":
+                ent.update(status="failed", attempts=max(int(ent.get("attempts", 0)), opts.max_attempts),
+                           error=queue_state.get("last_error", "durable queue retry limit reached"),
+                           updated=time.strftime("%F %T"))
+            else:
+                ent.update(status="failed", error="durable queue claim unavailable",
+                           updated=time.strftime("%F %T"))
+            save_state(st)
+            log(f"[{rel}] durable queue 未取得租约，状态={queue_state.get('status', 'missing')}")
+            return ent
         try:
             result = solve_one(events_id, t, tok, st, opts)
             status = (result or {}).get("status")
@@ -1064,6 +1082,28 @@ def main() -> int:
         except Exception as exc:
             BLACKBOARD.fail_task(task_id, owner, f"{type(exc).__name__}: {exc}")
             raise
+
+    def refresh_queue_waiters() -> None:
+        """Reconcile local entries waiting on another monitor's durable lease."""
+        if BLACKBOARD is None:
+            return
+        for rel, ent in list(st.get("tasks", {}).items()):
+            if ent.get("status") != "queue-wait":
+                continue
+            q = BLACKBOARD.task_status(f"{events_id}:{rel}") or {}
+            status = q.get("status")
+            if status == "queued":
+                ent.update(status="failed", error="durable task lease released; ready to retry",
+                           updated=time.strftime("%F %T"))
+            elif status == "done":
+                ent.update(status="solved-local", error="completed by another monitor instance",
+                           updated=time.strftime("%F %T"))
+            elif status == "dead":
+                ent.update(status="failed",
+                           attempts=max(int(ent.get("attempts", 0)), opts.max_attempts),
+                           error=q.get("last_error", "durable queue retry limit reached"),
+                           updated=time.strftime("%F %T"))
+        save_state(st)
 
     def dispatch(t: dict) -> bool:
         """派发一道题；题目与角色会话隔离，同类别可并行。"""
@@ -1108,6 +1148,7 @@ def main() -> int:
     try:
         if opts.once:
             st = load_state()
+            refresh_queue_waiters()
             try:
                 new = scan(events_id, tok, st, opts)
             except Exception as e:
@@ -1142,6 +1183,7 @@ def main() -> int:
                     if cf.is_login_error(chk):
                         tok = login_if_needed(opts.user, opts.password, force=True)
                         log("token 已过期，重新登录")
+                    refresh_queue_waiters()
                     # 关键：整个进程只持有一个 st 对象。这里不能 st = load_state()，
                     # 否则子线程会继续写旧字典，把刚更新的进度覆盖掉。
                     new = scan(events_id, tok, st, opts)
