@@ -197,6 +197,31 @@ class PipelineQueueSafetyTests(unittest.TestCase):
         self.assertTrue(any(a["role"].startswith("verifier/") for a in agents))
 
 
+    def test_nonzero_opencode_exit_marks_agent_failed(self):
+        from unittest.mock import patch
+        rel = "challenges/inbox/model-error"
+        task_dir = os.path.join(self.root, *rel.split("/"))
+        os.makedirs(os.path.join(task_dir, "files"), exist_ok=True)
+        with open(os.path.join(task_dir, "题目.md"), "w", encoding="utf-8") as fh:
+            fh.write("# Web challenge\\n\\n目标地址：https://authorized.example.test\\n")
+        pipeline._register(self.root, rel, "model-error", "model-error")
+        with pipeline.db() as con:
+            row = dict(con.execute("SELECT * FROM queue WHERE rel=?", (rel,)).fetchone())
+
+        def failed_process(_root, role_row, role_log, timeout=900, prompt_text=None, model_override=None):
+            os.makedirs(os.path.dirname(role_log), exist_ok=True)
+            with open(role_log, "w", encoding="utf-8") as fh:
+                fh.write((prompt_text or "") + "\\n---\\nAPI Error: 429 rate limit")
+            return 1, 0.01
+
+        with patch.object(pipeline, "_run_opencode", side_effect=failed_process):
+            _result, _candidate, _transcript, board = pipeline._run_dactf_swarm(
+                self.root, row, os.path.join(self.root, "logs", "model-error.log"))
+        agents = board.agents_for_task(rel)
+        self.assertTrue(agents)
+        self.assertTrue(all(agent["status"] == "failed" for agent in agents))
+        self.assertTrue(any("exit code 1" in agent["last_error"] for agent in agents))
+
     def test_failed_swarm_attempt_requeues_both_pipeline_and_blackboard(self):
         from types import SimpleNamespace
         from unittest.mock import patch
