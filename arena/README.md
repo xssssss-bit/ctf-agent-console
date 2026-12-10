@@ -192,3 +192,29 @@ Get-Content .\README.md -Raw                    # 错，中文乱码
 5. 容器题页面显示的 flag 可能是镜像展示值；平台判 `data:false` 时去容器文件里找真实 flag。
 
 换平台时执行 `ctf-commander.md` §8 的自动迁移流程，并把新差异补进 `.opencode/skills/cf-platform/SKILL.md`。
+
+## DACTF 自主协作蜂群（feature/swarm-v1）
+
+监控器已接入 \`tools/swarm.py\`，单题流程升级为：
+
+\`\`\`
+附件/题面 → RECON → SOLVER → 独立 VERIFIER
+                         └→ 必要时 RESCUE → 再验证
+\`\`\`
+
+- 每道题、每个角色使用独立且稳定的 OpenCode session ID；不同题目不共享对话上下文。
+- RECON 先盘点证据和线索；SOLVER 按证据求解；VERIFIER 必须明确输出 \`VERDICT: VERIFIED\` 才放行。
+- 验证失败时最多触发一次有边界的 RESCUE；不会无限创建 Agent。
+- 蜂群模块不直接提交平台。只有 verifier 明确通过后，监控器才会进入原有提交流程。
+- 黑板的 \`solved\` 记录改为平台明确接受后写入；本地候选或仅通过模型验证的答案不会伪装成已完成。
+- 现有 \`--max-parallel\` 仍控制并行题目数；单题内角色按阶段执行，避免无约束扩容造成 API 费用失控。
+
+### 蜂群单元测试
+
+在仓库根目录执行：
+
+\`\`\`bash
+python -m unittest discover -s arena/tools -p "test_swarm.py" -v
+\`\`\`
+
+测试覆盖会话隔离、独立验证门控和候选答案放行条件。平台登录、在线靶场和提交流程仍需在用户自己的授权比赛环境中做端到端验收。
