@@ -1037,7 +1037,7 @@ def main() -> int:
         return True
 
     def dispatch(t: dict) -> bool:
-        """派一道题。返回 False 表示该分类的 worker 正忙，这题得等。"""
+        """派发一道题；题目与角色会话隔离，同类别可并行。"""
         rel = str(t.get("relevancyId"))
         cat = str(t.get("classifyName") or "").lower()
         # 演练不能留痕。dry-run 也走这条路径，早先无条件写 running 导致
