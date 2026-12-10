@@ -125,6 +125,9 @@ python tools\monitor.py --interval 60 --auto-submit
 powershell -NoProfile -ExecutionPolicy Bypass -File .\start-monitor.ps1 -Interval 60
 powershell -NoProfile -ExecutionPolicy Bypass -File .\start-monitor.ps1 -Interval 60 -AllUnsolved
 
+# 如确认赛事规则允许自动提交，再显式加 -AutoSubmit：
+powershell -NoProfile -ExecutionPolicy Bypass -File .\start-monitor.ps1 -Interval 60 -AllUnsolved -AutoSubmit
+
 # 状态 / 停止
 python tools\monitor.py --status
 powershell -NoProfile -ExecutionPolicy Bypass -File .\stop-monitor.ps1
