@@ -150,6 +150,18 @@ _EVIDENCE_RE = re.compile(
 )
 
 
+def pretest_candidate_hint(candidate: Optional[str]) -> Optional[str]:
+    """Convert a mechanical pretest hit into an untrusted lead, never an approval."""
+    value = str(candidate or "").strip()
+    if not value:
+        return None
+    return (
+        "快筛候选（未经独立验证，禁止直接提交）："
+        + value
+        + "。请独立复现其来源；若证据不足，明确拒绝该候选。"
+    )
+
+
 def extract_evidence(transcript: str) -> tuple[dict, ...]:
     """Parse source-linked evidence; never persist flag-shaped values or credentials."""
     found = []
