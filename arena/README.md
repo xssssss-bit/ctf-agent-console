@@ -198,13 +198,13 @@ Get-Content .\README.md -Raw                    # 错，中文乱码
 监控器已接入 \`tools/swarm.py\`，单题流程升级为：
 
 \`\`\`
-附件/题面 → RECON → SOLVER → 独立 VERIFIER
+附件/题面 → RECON → SOLVER-A ⇄ SOLVER-B（并行）→ 独立 VERIFIER
                          └→ 必要时 RESCUE → 再验证
 \`\`\`
 
 - 每道题、每个角色使用独立且稳定的 OpenCode session ID；不同题目不共享对话上下文。
-- RECON 先盘点证据和线索；SOLVER 按证据求解；VERIFIER 必须明确输出 \`VERDICT: VERIFIED\` 才放行。
-- 验证失败时最多触发一次有边界的 RESCUE；不会无限创建 Agent。
+- RECON 先盘点证据和线索；两条独立 SOLVER 路线并行求解、互相交叉补充；VERIFIER 必须明确输出 \`VERDICT: VERIFIED\` 才放行。
+- 验证失败时最多触发一次有边界的 RESCUE；不会无限创建 Agent。单题默认最多 6 次角色调用、2 路并行求解。
 - 蜂群模块不直接提交平台。只有 verifier 明确通过后，监控器才会进入原有提交流程。
 - 黑板的 \`solved\` 记录改为平台明确接受后写入；本地候选或仅通过模型验证的答案不会伪装成已完成。
 - 现有 \`--max-parallel\` 仍控制并行题目数；单题内角色按阶段执行，避免无约束扩容造成 API 费用失控。
