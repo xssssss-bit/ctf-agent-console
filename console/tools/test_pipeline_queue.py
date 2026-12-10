@@ -301,11 +301,11 @@ class PipelineQueueSafetyTests(unittest.TestCase):
         files_dir = os.path.join(task_dir, "files")
         os.makedirs(files_dir, exist_ok=True)
         with open(os.path.join(task_dir, "题目.md"), "w", encoding="utf-8") as fh:
-            fh.write("# 题目1\\n\\n附件见压缩包。\\n")
+            fh.write("# 题目1\n\n附件见压缩包。\n")
         with open(os.path.join(files_dir, "README.txt"), "w", encoding="utf-8") as fh:
             fh.write("Given RSA modulus n and ciphertext c. Recover the plaintext using the private exponent.")
         with open(os.path.join(files_dir, "payload.zip"), "wb") as fh:
-            fh.write(b"PK\\x03\\x04dummy")
+            fh.write(b"PK\x03\x04dummy")
         agent, why, _names, _statement = pipeline._classify_challenge(self.root, rel, "题目1")
         self.assertEqual(agent, "ctf-crypto")
         self.assertIn("kw=", why)
@@ -316,9 +316,9 @@ class PipelineQueueSafetyTests(unittest.TestCase):
         files_dir = os.path.join(task_dir, "files")
         os.makedirs(files_dir, exist_ok=True)
         with open(os.path.join(task_dir, "题目.md"), "w", encoding="utf-8") as fh:
-            fh.write("# challenge\\nRSA ciphertext and modulus are provided.\\n")
+            fh.write("# challenge\nRSA ciphertext and modulus are provided.\n")
         with open(os.path.join(files_dir, "cipher.png"), "wb") as fh:
-            fh.write(b"\\x89PNG\\r\\n\\x1a\\ndummy")
+            fh.write(b"\x89PNG\r\n\x1a\ndummy")
         agent, _why, _names, _statement = pipeline._classify_challenge(self.root, rel, "challenge")
         self.assertEqual(agent, "ctf-crypto")
 
@@ -327,7 +327,7 @@ class PipelineQueueSafetyTests(unittest.TestCase):
         task_dir = os.path.join(self.root, *rel.split("/"))
         os.makedirs(os.path.join(task_dir, "files"), exist_ok=True)
         with open(os.path.join(task_dir, "题目.md"), "w", encoding="utf-8") as fh:
-            fh.write("# challenge\\n")
+            fh.write("# challenge\n")
         with open(os.path.join(task_dir, "files", "hint.txt"), "w", encoding="utf-8") as fh:
             fh.write("RSA ciphertext private key modulus")
         pipeline._register(self.root, rel, "challenge", "challenge")
