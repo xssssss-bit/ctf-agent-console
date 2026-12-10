@@ -435,9 +435,12 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
 
     candidates: list[tuple[str, str, str]] = []
     solver_outputs: list[str] = []
+    solver_output_by_role: dict[str, str] = {}
     for role, flag, output, session, selected_agent in solver_results:
         last_session = session
-        solver_outputs.append(f"===== {role.upper()} [{selected_agent}] =====\n{output}")
+        role_output = f"===== {role.upper()} [{selected_agent}] =====\n{output}"
+        solver_outputs.append(role_output)
+        solver_output_by_role[role] = role_output
         if flag and all(existing != flag for existing, _, _ in candidates):
             candidates.append((flag, selected_agent, role))
         elif not flag and selected_agent not in failed_agents:
@@ -499,7 +502,9 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
         verify_context = (
             "请只验证以下指定候选，不要因其他候选存在而自动通过。\n"
             "指定候选 flag: " + candidate +
-            "\n\n求解过程与证据：\n" + solve[-14000:] + "\n\n[TEAM MESSAGE BUS]\n" + verifier_brief[-8000:]
+            "\n\n该候选来源路线的求解过程与证据（逐候选隔离）：\n"
+            + solver_output_by_role.get(source_role, solve)[-10000:]
+            + "\n\n[TEAM MESSAGE BUS]\n" + verifier_brief[-4000:]
         )
         node_id = ("rescue-verifier" if source_role == "rescue" else
                    "verifier-" + {"solver": "a", "solver-alt": "b", "solver-tertiary": "c"}.get(source_role, "a"))
