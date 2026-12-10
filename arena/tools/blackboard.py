@@ -272,12 +272,11 @@ class Blackboard:
         now = time.time()
         limit = max(1, min(20, int(max_attempts)))
         with self._lock:
+            encoded = json.dumps(payload or {}, ensure_ascii=False)
             cur = self._conn.execute(
                 "UPDATE swarm_tasks SET payload=?,max_attempts=?,updated=? "
-                "WHERE task_id=? AND status IN ('queued','dead','done')",
-                (json.dumps(payload or {}, ensure_ascii=False), limit, now, str(task_id)))
-            # A terminal task can be explicitly re-queued when the local queue
-            # has been deliberately retried; do not touch currently running owners.
+                "WHERE task_id=? AND status='queued'",
+                (encoded, limit, now, str(task_id)))
             if cur.rowcount == 0:
                 row = self._conn.execute(
                     "SELECT status FROM swarm_tasks WHERE task_id=?", (str(task_id),)).fetchone()
@@ -285,14 +284,13 @@ class Blackboard:
                     cur = self._conn.execute(
                         "INSERT INTO swarm_tasks(task_id,scope,payload,status,attempts,max_attempts,"
                         "available_at,created,updated) VALUES(?,?,?,'queued',0,?,?,?,?)",
-                        (str(task_id), str(task_id), json.dumps(payload or {}, ensure_ascii=False),
-                         limit, now, now, now))
+                        (str(task_id), str(task_id), encoded, limit, now, now, now))
                 elif row["status"] in ("dead", "done"):
                     cur = self._conn.execute(
                         "UPDATE swarm_tasks SET payload=?,status='queued',attempts=0,"
                         "max_attempts=?,owner='',lease_until=0,available_at=?,last_error='',updated=? "
                         "WHERE task_id=? AND status IN ('dead','done')",
-                        (json.dumps(payload or {}, ensure_ascii=False), limit, now, now, str(task_id)))
+                        (encoded, limit, now, now, str(task_id)))
             self._conn.commit()
             return bool(cur.rowcount)
 
