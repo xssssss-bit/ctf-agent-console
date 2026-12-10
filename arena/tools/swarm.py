@@ -95,8 +95,8 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
     the verifier explicitly approves it. The function never submits anything.
     """
     cfg = config or SwarmConfig(timeout_seconds=timeout)
-    if cfg.max_roles < 4:
-        raise ValueError("max_roles must allow recon, two solvers and verifier")
+    if cfg.max_roles < 5:
+        raise ValueError("max_roles must allow recon, solver, verifier and bounded rescue")
     if cfg.parallel_solvers < 1:
         raise ValueError("parallel_solvers must be at least 1")
 
@@ -124,8 +124,8 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
     _, recon = call("recon")
     solver_roles = ["solver", "solver-alt"][:cfg.parallel_solvers]
     # Reserve two role slots for a possible rescue and its verifier.
-    if len(roles) + len(solver_roles) + 1 > cfg.max_roles:
-        solver_roles = solver_roles[:max(1, cfg.max_roles - len(roles) - 1)]
+    if len(roles) + len(solver_roles) + 2 > cfg.max_roles:
+        solver_roles = solver_roles[:max(1, cfg.max_roles - len(roles) - 2)]
     roles.extend(solver_roles)
     solver_context = recon[-12000:]
     with concurrent.futures.ThreadPoolExecutor(max_workers=len(solver_roles)) as pool:
