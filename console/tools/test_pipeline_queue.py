@@ -168,5 +168,27 @@ class PipelineQueueSafetyTests(unittest.TestCase):
         self.assertEqual(board.task_status(rel)["status"], "queued")
 
 
+    def test_rename_running_challenge_keeps_task_identity_and_state(self):
+        with pipeline.db() as con:
+            con.execute("UPDATE queue SET status='running',session='active-session' WHERE id=1")
+        result = pipeline.rename_row(self.root, 1, "Web 靶场 - 已补题名")
+        self.assertTrue(result["ok"])
+        self.assertTrue(result["running"])
+        self.assertEqual(result["previous_name"], "test")
+        with pipeline.db() as con:
+            row = con.execute("SELECT id,name,rel,status,session FROM queue WHERE id=1").fetchone()
+        self.assertEqual(row["name"], "Web 靶场 - 已补题名")
+        self.assertEqual(row["rel"], "test/1")
+        self.assertEqual(row["status"], "running")
+        self.assertEqual(row["session"], "active-session")
+
+    def test_rename_rejects_duplicate_or_unsafe_name(self):
+        with pipeline.db() as con:
+            con.execute("INSERT INTO queue(name,rel,agent,status,created) VALUES(?,?,?,?,?)",
+                        ("another", "test/2", "ctf-web", "queued", pipeline.now()))
+        self.assertFalse(pipeline.rename_row(self.root, 1, "another")["ok"])
+        self.assertFalse(pipeline.rename_row(self.root, 1, "../escape")["ok"])
+
+
 if __name__ == "__main__":
     unittest.main()
