@@ -284,7 +284,8 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
     transcript.extend(solver_outputs)
     solve = "\n\n".join(solver_outputs)
     completed_nodes.update(
-        "solver-" + ("a" if role == "solver" else "b") for role in solver_roles
+        "solver-" + {"solver": "a", "solver-alt": "b", "solver-tertiary": "c"}[role]
+        for role in solver_roles
     )
 
     if not candidates and cfg.enable_rescue and len(roles) + 2 <= cfg.max_roles:
@@ -313,6 +314,8 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
     # Verify each candidate with the other domain expert whenever a cross-domain route exists.
     for candidate_index, (candidate, source_agent, source_role) in enumerate(candidates):
         verifier_agent = secondary_agent if source_agent == primary_agent else primary_agent
+        if source_agent == tertiary_agent and primary_agent != secondary_agent:
+            verifier_agent = primary_agent
         if primary_agent == secondary_agent:
             verifier_agent = primary_agent
         verify_context = (
@@ -321,7 +324,7 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
             "\n\n求解过程与证据：\n" + solve[-16000:]
         )
         node_id = ("rescue-verifier" if source_role == "rescue" else
-                   "verifier-" + ("a" if source_role == "solver" else "b"))
+                   "verifier-" + {"solver": "a", "solver-alt": "b", "solver-tertiary": "c"}.get(source_role, "a"))
         if node_id not in ready_task_ids(dag, completed_nodes):
             continue
         _, verification = call("verifier", verify_context, verifier_agent, f"candidate-{candidate_index + 1}")
@@ -349,6 +352,8 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
             candidate = rescue_flag
             rescue_agent = role_agents["rescue"]
             verifier_agent = secondary_agent if rescue_agent == primary_agent else primary_agent
+            if rescue_agent == tertiary_agent and primary_agent != secondary_agent:
+                verifier_agent = primary_agent
             if primary_agent == secondary_agent:
                 verifier_agent = primary_agent
             if "rescue-verifier" not in ready_task_ids(dag, completed_nodes):
