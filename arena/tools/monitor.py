@@ -880,7 +880,7 @@ def triage(events_id: str, tasks: list[dict], opts) -> dict[str, dict]:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="题库监控 + 自动解题 + 自动提交")
+    ap = argparse.ArgumentParser(description="题库监控 + 蜂群解题（默认仅本地验证，不自动提交）")
     ap.add_argument("--events", default="")
     ap.add_argument("--interval", type=int, default=60)
     ap.add_argument("--all-unsolved", action="store_true")
@@ -892,7 +892,11 @@ def main() -> int:
     ap.add_argument("--timeout", type=int, default=2700)
     ap.add_argument("--user", default=os.environ.get("CF_USER", ""))
     ap.add_argument("--password", default=os.environ.get("CF_PASS", ""))
-    ap.add_argument("--no-submit", action="store_true")
+    ap.add_argument("--no-submit", dest="no_submit", action="store_true",
+                    help="只解题不提交（默认安全模式）")
+    ap.add_argument("--auto-submit", dest="no_submit", action="store_false",
+                    help="仅在比赛规则明确允许且目标范围已确认时启用自动提交")
+    ap.set_defaults(no_submit=True)
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--visualize", action="store_true")
     ap.add_argument("--once", action="store_true")
