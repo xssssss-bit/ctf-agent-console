@@ -340,7 +340,6 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
             solver_results.append(result)
             role, flag, output, session, selected_agent = result
             last_session = session
-            transcript.append(f"===== {role.upper()} [{selected_agent}] =====\n{output}")
             if not flag or flag in early_verification or not callable(getattr(runner, "cancel_session", None)):
                 continue
             early_context = (
@@ -369,7 +368,8 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
                                                    kind="verification")
                     except Exception:
                         pass
-                return SwarmResult(flag, "\\n\\n".join(transcript), last_session,
+                early_transcript = transcript + [f"===== {r[0].upper()} [{r[4]}] =====\\n{r[2]}" for r in solver_results]
+                return SwarmResult(flag, "\\n\\n".join(early_transcript), last_session,
                                    True, tuple(roles),
                                    "independent verifier approved; sibling solvers stopped",
                                    extract_evidence("\\n".join(transcript)), routed_agents,
