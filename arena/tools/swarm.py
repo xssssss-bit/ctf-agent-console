@@ -245,13 +245,13 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
         futures = [pool.submit(invoke, role, solver_context) for role in solver_roles]
         solver_results = [future.result() for future in futures]
 
-    candidates: list[tuple[str, str]] = []
+    candidates: list[tuple[str, str, str]] = []
     solver_outputs: list[str] = []
     for role, flag, output, session, selected_agent in solver_results:
         last_session = session
         solver_outputs.append(f"===== {role.upper()} [{selected_agent}] =====\n{output}")
-        if flag and all(existing != flag for existing, _ in candidates):
-            candidates.append((flag, selected_agent))
+        if flag and all(existing != flag for existing, _, _ in candidates):
+            candidates.append((flag, selected_agent, role))
         elif not flag and selected_agent not in failed_agents:
             failed_agents.append(selected_agent)
     transcript.extend(solver_outputs)
@@ -265,8 +265,9 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
             completed_nodes.update(node["id"] for node in dag
                                    if node["id"].startswith("verifier-") and node["id"] not in completed_nodes)
         rescue_flag, rescue = call("rescue", (recon + "\n" + solve)[-16000:])
+        completed_nodes.add("rescue")
         if rescue_flag:
-            candidates.append((rescue_flag, role_agents["rescue"]))
+            candidates.append((rescue_flag, role_agents["rescue"], "rescue"))
             solve = rescue
         else:
             rescue_agent = role_agents["rescue"]
@@ -283,7 +284,7 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
     approved = False
     candidate = candidates[0][0]
     # Verify each candidate with the other domain expert whenever a cross-domain route exists.
-    for candidate, source_agent in candidates:
+    for candidate, source_agent, source_role in candidates:
         verifier_agent = secondary_agent if source_agent == primary_agent else primary_agent
         if primary_agent == secondary_agent:
             verifier_agent = primary_agent
@@ -294,7 +295,10 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
         )
         _, verification = call("verifier", verify_context, verifier_agent)
         approved = bool(re.search(r"(?im)^\s*VERDICT\s*:\s*VERIFIED\s*$", verification))
-        node_id = "verifier-" + ("a" if source_agent == primary_agent else "b")
+        node_id = ("rescue-verifier" if source_role == "rescue" else
+                   "verifier-" + ("a" if source_role == "solver" else "b"))
+        if node_id not in ready_task_ids(dag, completed_nodes):
+            continue
         completed_nodes.add(node_id)
         if not approved and source_agent not in failed_agents:
             failed_agents.append(source_agent)
@@ -312,14 +316,17 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
             verifier_agent = secondary_agent if rescue_agent == primary_agent else primary_agent
             if primary_agent == secondary_agent:
                 verifier_agent = primary_agent
-            _, verification = call("verifier", (
-                "请独立复核新的候选 flag: " + candidate +
-                "\n\n新求解证据：\n" + rescue[-16000:]
-            ), verifier_agent)
-            approved = bool(re.search(r"(?im)^\s*VERDICT\s*:\s*VERIFIED\s*$", verification))
-            completed_nodes.add("rescue-verifier")
-            if not approved and rescue_agent not in failed_agents:
-                failed_agents.append(rescue_agent)
+            if "rescue-verifier" not in ready_task_ids(dag, completed_nodes):
+                approved = False
+            else:
+                _, verification = call("verifier", (
+                    "请独立复核新的候选 flag: " + candidate +
+                    "\n\n新求解证据：\n" + rescue[-16000:]
+                ), verifier_agent)
+                approved = bool(re.search(r"(?im)^\s*VERDICT\s*:\s*VERIFIED\s*$", verification))
+                completed_nodes.add("rescue-verifier")
+                if not approved and rescue_agent not in failed_agents:
+                    failed_agents.append(rescue_agent)
 
     return SwarmResult(
         candidate if approved else None,
