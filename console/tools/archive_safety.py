@@ -39,10 +39,11 @@ def safe_unpack(archive_path, destination):
     entries = []
     total = 0
     seen = set()
+    archive = None
     try:
         if zipfile.is_zipfile(archive_path):
-            with zipfile.ZipFile(archive_path) as archive:
-                for info in archive.infolist():
+            archive = zipfile.ZipFile(archive_path)
+            for info in archive.infolist():
                     name = _safe_name(info.filename)
                     if name is None:
                         raise ValueError("unsafe archive path")
@@ -59,8 +60,8 @@ def safe_unpack(archive_path, destination):
                         raise ValueError("compression ratio limit exceeded")
                     entries.append((name, size, lambda i=info, z=archive: z.open(i, "r")))
         elif tarfile.is_tarfile(archive_path):
-            with tarfile.open(archive_path, "r:*") as archive:
-                for member in archive.getmembers():
+            archive = tarfile.open(archive_path, "r:*")
+            for member in archive.getmembers():
                     if not member.isfile():
                         continue
                     name = _safe_name(member.name)
@@ -116,5 +117,7 @@ def safe_unpack(archive_path, destination):
     except Exception:
         return 0
     finally:
+        if archive is not None:
+            archive.close()
         if stage and os.path.exists(stage):
             shutil.rmtree(stage, ignore_errors=True)
