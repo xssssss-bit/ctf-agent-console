@@ -3446,7 +3446,7 @@ function pipeBody(){
   <div class="grid2">
     <div class="card">
       <div class="hd"><h2>投递与调度</h2><span class="spacer"></span>
-        <span class="tag ${S.running?'ok run':'idle'}"><i></i>${S.running?'运行中':'已停止'}</span></div>
+        <span class="tag ${((S.counts||{}).running>0?'ok run':'idle')}"><i></i>${((S.counts||{}).running>0?'执行中':S.running?'调度器待命':'已停止')}</span></div>
       <div class="bd">
         <div class="pipebox">
           <div class="note">监听的 INBOX</div>
