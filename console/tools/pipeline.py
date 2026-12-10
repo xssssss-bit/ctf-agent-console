@@ -279,7 +279,7 @@ def _routing_evidence(root, rel, max_files=24, max_bytes=24000):
             if fn in ("flag.txt", "writeup.md"):
                 continue
             if scanned >= max_files:
-                return names, "\\n".join(snippets)[:60000]
+                return names, "\n".join(snippets)[:60000]
             scanned += 1
             path = os.path.join(dp, fn)
             names.append(fn)
@@ -298,7 +298,7 @@ def _routing_evidence(root, rel, max_files=24, max_bytes=24000):
                         break
                     except UnicodeDecodeError:
                         continue
-                if decoded and sum(1 for ch in decoded if ch.isprintable() or ch in "\\r\\n\\t") / max(1, len(decoded)) > 0.88:
+                if decoded and sum(1 for ch in decoded if ch.isprintable() or ch in "\r\n\t") / max(1, len(decoded)) > 0.88:
                     snippets.append(decoded[:8000])
                     seen += 1
                 else:
