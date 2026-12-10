@@ -263,13 +263,28 @@ def _register(root, rel, name, entry):
             continue
         _clean.append(_l)
     clean_text = "\n".join(_clean)
-    agent, why = classify(name, clean_text)
+    # Include uploaded attachment names in semantic routing. The generated
+    # attachment metadata line is stripped above, so generic display titles
+    # (for example "题目1") must not hide a crypto/web clue in the filename.
+    attachment_names = []
+    try:
+        for dp, _, fs in os.walk(CTF.safe_join(root, rel)):
+            if os.sep + "work" in dp:
+                continue
+            attachment_names.extend(fs)
+    except Exception:
+        pass
+    route_text = clean_text + "\n" + " ".join(attachment_names)
+    agent, why = classify(name + " " + " ".join(attachment_names), route_text)
     explicit_web = bool(re.search(r"https?://", clean_text, re.I) or
                         re.search(r"目标地址\s*[:：]", clean_text))
+    # Semantic CTF category evidence outranks generic ZIP/PNG/PDF magic:
+    # those formats are containers and often appear in Crypto challenges.
+    semantic_match = bool(re.search(r"kw=([1-9][0-9]*)", why))
     try:
         d0 = CTF.safe_join(root, rel)
         for dp, _, fs in os.walk(d0):
-            if os.sep + "work" in dp or explicit_web:
+            if os.sep + "work" in dp or explicit_web or semantic_match:
                 continue
             for f in sorted(fs)[:6]:
                 mg = _magic(os.path.join(dp, f))
