@@ -85,7 +85,7 @@ class PipelineQueueSafetyTests(unittest.TestCase):
                         (rel,))
             row_id = con.execute("SELECT id FROM queue WHERE rel=?", (rel,)).fetchone()["id"]
         board = pipeline._swarm_blackboard(self.root)
-        board.enqueue_task(rel, rel, {"agent": "ctf-misc"}, max_attempts=3)
+        board.enqueue_task(rel, rel, {"agent": "ctf-misc"}, max_attempts=1)
         board.claim_task("old-owner", scope=rel)
         board.fail_task(rel, "old-owner", "exhausted")
         result = pipeline.requeue(self.root, row_id)
