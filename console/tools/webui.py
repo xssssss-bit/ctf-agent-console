@@ -676,7 +676,8 @@ class Handler(BaseHTTPRequestHandler):
             db = os.path.join(app, ".cf_blackboard.db") if app else ""
             rel_filter = (q.get("rel") or [""])[0][:500]
             data = {"ok": True, "db_exists": bool(db and os.path.isfile(db)),
-                    "db_path": rel(db) if db else "", "tasks": [], "messages": [],
+                    "db_path": rel(db) if db else "", "tasks": [], "messages": [], "agents": [],
+                    "agent_counts": {"running": 0, "succeeded": 0, "failed": 0, "cancelled": 0, "stale": 0},
                     "counts": {"queued": 0, "running": 0, "done": 0, "dead": 0},
                     "message_count": 0}
             if db and os.path.isfile(db):
@@ -699,6 +700,25 @@ class Handler(BaseHTTPRequestHandler):
                             rows = conn.execute("SELECT id,rel,sender,recipient,kind,substr(body,1,1800) body,created FROM swarm_messages ORDER BY id DESC LIMIT 100").fetchall()
                         data["messages"] = [dict(x) for x in rows]
                         data["message_count"] = int(conn.execute("SELECT COUNT(*) FROM swarm_messages").fetchone()[0])
+                        try:
+                            agent_sql = ("SELECT agent_id,task_id,role,model,status,started_at,"
+                                         "heartbeat_at,finished_at,last_error FROM swarm_agents")
+                            agent_args = []
+                            if rel_filter:
+                                agent_sql += " WHERE task_id=?"
+                                agent_args = [rel_filter]
+                            agent_sql += " ORDER BY started_at DESC LIMIT 100"
+                            agent_rows = [dict(x) for x in conn.execute(agent_sql, agent_args).fetchall()]
+                            now = time.time()
+                            for agent_row in agent_rows:
+                                if agent_row["status"] == "running" and now - float(agent_row["heartbeat_at"]) > 30:
+                                    agent_row["status"] = "stale"
+                                status = agent_row["status"]
+                                data["agent_counts"][status] = data["agent_counts"].get(status, 0) + 1
+                            data["agents"] = agent_rows
+                        except sqlite3.Error:
+                            # Older blackboards may not have the lifecycle table yet.
+                            data["agents"] = []
                     finally:
                         conn.close()
                 except sqlite3.Error as exc:
