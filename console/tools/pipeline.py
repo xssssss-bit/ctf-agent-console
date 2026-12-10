@@ -261,7 +261,7 @@ def _routing_evidence(root, rel, max_files=24, max_bytes=24000):
                 if size <= 0 or size > max_bytes:
                     continue
                 raw = open(path, "rb").read(max_bytes + 1)
-                if b"\\x00" in raw[:4096]:
+                if b"\x00" in raw[:4096]:
                     continue
                 decoded = None
                 for enc in ("utf-8", "gbk"):
@@ -270,12 +270,12 @@ def _routing_evidence(root, rel, max_files=24, max_bytes=24000):
                         break
                     except UnicodeDecodeError:
                         continue
-                if decoded and sum(1 for ch in decoded if ch.isprintable() or ch in "\\r\\n\\t") / max(1, len(decoded)) > 0.88:
+                if decoded and sum(1 for ch in decoded if ch.isprintable() or ch in "\r\n\t") / max(1, len(decoded)) > 0.88:
                     snippets.append(decoded[:8000])
                     seen += 1
             except Exception:
                 continue
-    return names, "\\n".join(snippets)[:60000]
+    return names, "\n".join(snippets)[:60000]
 
 
 def _classify_challenge(root, rel, name):
@@ -285,15 +285,15 @@ def _classify_challenge(root, rel, name):
         path = os.path.join(d, fn)
         if os.path.isfile(path):
             try:
-                text += io.open(path, encoding="utf-8", errors="replace").read()[:6000] + "\\n"
+                text += io.open(path, encoding="utf-8", errors="replace").read()[:6000] + "\n"
             except Exception:
                 pass
-    clean = "\\n".join(line for line in text.splitlines()
+    clean = "\n".join(line for line in text.splitlines()
                         if not line.strip().startswith(("附件:", "附件：", "上传:", "上传：", "题名:", "题名：", "投递的题目", "按地址建的题")))
     names, content = _routing_evidence(root, rel)
-    route_text = clean + "\\n" + " ".join(names) + "\\n" + content
+    route_text = clean + "\n" + " ".join(names) + "\n" + content
     agent, why = classify(name + " " + " ".join(names), route_text)
-    explicit_web = bool(re.search(r"https?://", clean, re.I) or re.search(r"目标地址\\s*[:：]", clean))
+    explicit_web = bool(re.search(r"https?://", clean, re.I) or re.search(r"目标地址\s*[:：]", clean))
     # Only strong executable-format evidence may override semantics. Generic
     # image/archive/PDF signatures are not CTF categories and must not erase them.
     semantic_match = bool(re.search(r"kw=([1-9][0-9]*)", why))
