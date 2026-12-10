@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
 import threading
 import time
@@ -157,8 +158,8 @@ class Blackboard:
         summary = " ".join(str(summary or "").split())[:600]
         if not kind or not source or not summary:
             return False
-        sensitive_text = " ".join((kind, source, summary)).lower()
-        if any(marker in sensitive_text for marker in ("flag{", "bearer ", "token=", "api_key=", "password=", "secret=")):
+        sensitive_text = " ".join((kind, source, summary))
+        if re.search(r"(?i)(flag\\s*\\{|bearer\\s+|(?:token|api[_-]?key|password|passwd|secret)\\s*[:=])", sensitive_text):
             return False
         try:
             confidence = max(0.0, min(1.0, float(confidence)))
