@@ -2038,88 +2038,58 @@ async function swarmLoad(silent){
 function swarmToggleExceptions(){SWARM_EXCEPTIONS_ONLY=!SWARM_EXCEPTIONS_ONLY;swarmRender();}
 
 function swarmTopologyCss(){
- return '<style>'+
- '.swarm-map{height:310px;position:relative;overflow:hidden;border-radius:14px;background:radial-gradient(ellipse at center,rgba(111,96,220,.12),rgba(8,13,25,.08) 70%);border:1px solid rgba(180,190,255,.10)}'+
- '.swarm-map svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}'+
- '.swarm-map line{stroke:rgba(151,143,255,.38);stroke-width:.45;stroke-dasharray:1.3 1.1;vector-effect:non-scaling-stroke}'+
- '.swarm-node{position:absolute;transform:translate(-50%,-50%);min-width:90px;padding:9px 10px;border:1px solid rgba(195,190,255,.20);border-radius:12px;background:rgba(25,31,49,.84);backdrop-filter:blur(14px);box-shadow:0 8px 26px rgba(0,0,0,.20);display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}'+
- '.swarm-node b{font-size:11px;color:var(--t1)}.swarm-node small{font-size:9px;color:var(--t2)}'+
- '.swarm-node i{width:7px;height:7px;border-radius:50%;background:#7c8296;box-shadow:0 0 0 3px rgba(124,130,150,.12)}'+
- '.swarm-node.active{border-color:rgba(117,213,180,.55);box-shadow:0 0 22px -10px rgba(75,220,170,.65),0 8px 26px rgba(0,0,0,.20)}'+
- '.swarm-node.active i{background:#63d6a8;box-shadow:0 0 0 3px rgba(99,214,168,.16),0 0 12px #63d6a8}'+
- '.swarm-node.stale{border-color:rgba(245,190,90,.65)}.swarm-node.stale i{background:#e9b85b;box-shadow:0 0 10px #e9b85b}'+
- '.swarm-node.failed{border-color:rgba(245,105,125,.65)}.swarm-node.failed i{background:#f06b80;box-shadow:0 0 10px #f06b80}'+
- '.swarm-topology .bd{padding-top:8px}'+
- '@media(max-width:700px){.swarm-map{height:260px}.swarm-node{min-width:65px;padding:7px 5px}.swarm-node b{font-size:9px}.swarm-node small{font-size:8px}}'+
- '/* ===== DACTF Workflow visual refresh · glass command deck ===== */
+  return `<style>
+.swarm-map{height:310px;position:relative;overflow:hidden;border-radius:14px;background:radial-gradient(ellipse at center,rgba(111,96,220,.12),rgba(8,13,25,.08) 70%);border:1px solid rgba(180,190,255,.10)}
+.swarm-map svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.swarm-map line{stroke:rgba(151,143,255,.38);stroke-width:.45;stroke-dasharray:1.3 1.1;vector-effect:non-scaling-stroke}
+.swarm-node{position:absolute;transform:translate(-50%,-50%);min-width:90px;padding:9px 10px;border:1px solid rgba(195,190,255,.20);border-radius:12px;background:rgba(25,31,49,.84);backdrop-filter:blur(14px);box-shadow:0 8px 26px rgba(0,0,0,.20);display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}
+.swarm-node b{font-size:11px;color:var(--t1)}.swarm-node small{font-size:9px;color:var(--t2)}
+.swarm-node i{width:7px;height:7px;border-radius:50%;background:#7c8296;box-shadow:0 0 0 3px rgba(124,130,150,.12)}
+.swarm-node.active{border-color:rgba(117,213,180,.55);box-shadow:0 0 22px -10px rgba(75,220,170,.65),0 8px 26px rgba(0,0,0,.20)}
+.swarm-node.active i{background:#63d6a8;box-shadow:0 0 0 3px rgba(99,214,168,.16),0 0 12px #63d6a8}
+.swarm-node.stale{border-color:rgba(245,190,90,.65)}.swarm-node.stale i{background:#e9b85b;box-shadow:0 0 10px #e9b85b}
+.swarm-node.failed{border-color:rgba(245,105,125,.65)}.swarm-node.failed i{background:#f06b80;box-shadow:0 0 10px #f06b80}
+.swarm-topology .bd{padding-top:8px}
 #flowroot{--wf-line:rgba(170,183,255,.16);--wf-glow:rgba(126,111,255,.24)}
 #flowroot .flow-metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin:0 0 18px}
 #flowroot .flow-metric{position:relative;overflow:hidden;min-height:108px;padding:15px 17px;border-radius:16px;border:1px solid rgba(191,201,255,.14);background:linear-gradient(145deg,rgba(41,48,76,.72),rgba(17,23,39,.82));box-shadow:inset 0 1px 0 rgba(255,255,255,.13),0 14px 36px -26px rgba(0,0,0,.9);backdrop-filter:blur(18px) saturate(140%)}
-#flowroot .flow-metric:after{content:"";position:absolute;width:110px;height:110px;right:-42px;top:-55px;border-radius:50%;background:radial-gradient(circle,rgba(132,116,255,.22),transparent 70%);pointer-events:none}
 #flowroot .flow-metric .mk{display:block;font-size:11.5px;letter-spacing:.3px;color:var(--t2)}
-#flowroot .flow-metric .mv{display:block;margin-top:6px;font-size:29px;line-height:1.1;font-weight:750;letter-spacing:-.8px;font-variant-numeric:tabular-nums;color:var(--t0)}
+#flowroot .flow-metric .mv{display:block;margin-top:6px;font-size:29px;line-height:1.1;font-weight:750;color:var(--t0)}
 #flowroot .flow-metric .mv.live{color:#b9adff;text-shadow:0 0 22px rgba(151,130,255,.35)}
-#flowroot .flow-metric .mv.success{color:#7de4b4}
-#flowroot .flow-metric .mv.danger{color:#ff9c96}
-#flowroot .flow-metric small{display:block;margin-top:6px;color:var(--t3);font-size:10.5px}
+#flowroot .flow-metric .mv.success{color:#7de4b4}#flowroot .flow-metric .mv.danger{color:#ff9c96}
 #flowroot .flowbar{padding:10px 13px;border:1px solid rgba(180,193,255,.12);border-radius:13px;background:rgba(22,28,45,.56);backdrop-filter:blur(16px);margin-bottom:15px}
 #flowroot .flow-live-dot{width:7px;height:7px;display:inline-block;border-radius:50%;background:#79e6b4;box-shadow:0 0 0 4px rgba(121,230,180,.12),0 0 14px rgba(121,230,180,.65)}
-#flowroot .flow-refresh{cursor:pointer;color:#c5bbff;font-size:12px;padding:5px 10px;border:1px solid rgba(154,140,255,.22);border-radius:8px;background:rgba(128,111,255,.10)}
-#flowroot .flow-refresh:hover{background:rgba(128,111,255,.2);border-color:rgba(154,140,255,.5)}
 #flowroot .flow{grid-template-columns:repeat(5,minmax(0,1fr));gap:18px;align-items:stretch}
-#flowroot .fcol{padding:13px 12px 12px;border-radius:17px;border:1px solid rgba(179,192,255,.12);background:linear-gradient(180deg,rgba(33,41,65,.52),rgba(15,21,35,.42));box-shadow:inset 0 1px 0 rgba(255,255,255,.06);min-height:100%}
-#flowroot .fcolhd{display:flex;align-items:center;gap:8px;margin:0 0 12px;padding:0 1px 10px;border-bottom:1px solid rgba(183,194,255,.12);font-size:11px;letter-spacing:.8px;color:#bcb3ff}
-#flowroot .fstage{padding:0;background:transparent;border:0;box-shadow:none;backdrop-filter:none}
-#flowroot .fnode{padding:12px 12px 11px;margin:0 0 9px;border-radius:12px;background:linear-gradient(145deg,rgba(52,61,91,.64),rgba(24,31,49,.72));border:1px solid rgba(194,204,255,.13);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 8px 20px -18px #000;transition:transform .18s ease,border-color .18s ease,background .18s ease}
-#flowroot .fnode:hover{transform:translateY(-2px);border-color:rgba(160,146,255,.48);background:linear-gradient(145deg,rgba(67,73,115,.72),rgba(28,35,57,.82));box-shadow:0 10px 24px -18px rgba(139,121,255,.8),inset 0 1px 0 rgba(255,255,255,.12)}
-#flowroot .fnode .t{font-size:12.5px;line-height:1.5;gap:8px}
-#flowroot .fnode .m{font-size:11px;line-height:1.65;color:#aeb9ce}
-#flowroot .fnode .n{font-size:10.5px;color:#8290aa}
-#flowroot .fgrid2{grid-template-columns:1fr;gap:0}
-#flowroot .fgrid2 .fnode{min-height:0;height:auto}
-#flowroot .fcol:not(:last-child):after{right:-17px;top:34px;width:15px;height:1px;background:linear-gradient(90deg,rgba(157,145,255,.15),rgba(157,145,255,.7))}
-#flowroot .fcol:not(:last-child):before{right:-19px;top:30px;border-left-color:#9b8cff;opacity:.8}
-#flowroot .flow .dot.on{background:#78e6b2;box-shadow:0 0 0 4px rgba(120,230,178,.12),0 0 14px rgba(120,230,178,.7)}
-#flowroot .flow .dot.ok{background:#8d80ff;box-shadow:0 0 0 3px rgba(141,128,255,.14)}
-#flowroot .flow .dot.q{background:#f0bd72;box-shadow:0 0 0 3px rgba(240,189,114,.12)}
-#flowroot .fbadge{background:rgba(142,128,255,.13);border:1px solid rgba(157,145,255,.18);color:#c9c0ff;padding:2px 7px}
+#flowroot .fcol{padding:13px 12px;border-radius:17px;border:1px solid rgba(179,192,255,.12);background:linear-gradient(180deg,rgba(33,41,65,.52),rgba(15,21,35,.42));box-shadow:inset 0 1px 0 rgba(255,255,255,.06);min-height:100%}
+#flowroot .fcolhd{display:flex;align-items:center;gap:8px;margin:0 0 12px;padding:0 1px 10px;border-bottom:1px solid rgba(183,194,255,.12);font-size:11px;color:#bcb3ff}
+#flowroot .fnode{padding:12px;margin:0 0 9px;border-radius:12px;background:linear-gradient(145deg,rgba(52,61,91,.64),rgba(24,31,49,.72));border:1px solid rgba(194,204,255,.13);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 8px 20px -18px #000;transition:transform .18s ease,border-color .18s ease}
+#flowroot .fnode:hover{transform:translateY(-2px);border-color:rgba(160,146,255,.48)}
+#flowroot .fnode .t{font-size:12.5px;line-height:1.5;gap:8px}#flowroot .fnode .m{font-size:11px;line-height:1.65;color:#aeb9ce}#flowroot .fnode .n{font-size:10.5px;color:#8290aa}
+#flowroot .fgrid2{grid-template-columns:1fr;gap:0}#flowroot .fgrid2 .fnode{min-height:0;height:auto}
 #flowroot .card{border-radius:17px;border:1px solid rgba(184,196,255,.13);background:linear-gradient(145deg,rgba(32,40,62,.76),rgba(16,22,36,.82));box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 18px 46px -34px rgba(0,0,0,.9);backdrop-filter:blur(18px)}
-#flowroot .card .hd{padding:16px 18px 0}
-#flowroot .card .hd h2{font-size:13px;letter-spacing:.2px}
-#flowroot .card .bd{padding:13px 18px 17px}
-#flowroot .lanes{gap:9px}
-#flowroot .lane{grid-template-columns:minmax(90px,170px) minmax(100px,1fr) 58px;gap:9px}
-#flowroot .lanebar{height:15px;border:1px solid rgba(180,193,255,.12);background:rgba(255,255,255,.045)}
-#flowroot .lanebar i.run{background:linear-gradient(90deg,#55dba5,#8ef0c3);box-shadow:0 0 12px rgba(85,219,165,.35)}
-#flowroot .lanebar i.flag{background:linear-gradient(90deg,#7b6cff,#a89bff);box-shadow:0 0 12px rgba(123,108,255,.32)}
-#flowroot .lanebar i.er{background:linear-gradient(90deg,#ee7777,#ffaaa0)}
-#flowroot table th{font-size:10.5px;letter-spacing:.4px;color:#9caac2;background:rgba(12,17,29,.58)!important}
+#flowroot .card .hd{padding:16px 18px 0}#flowroot .card .bd{padding:13px 18px 17px}
+#flowroot table th{font-size:10.5px;color:#9caac2;background:rgba(12,17,29,.58)!important}
 #flowroot table td{font-size:11.5px;border-bottom:1px solid rgba(180,193,255,.07)}
-#flowroot table tbody tr:hover td{background:rgba(144,130,255,.055)}
-@media(max-width:1280px){#flowroot .flow{grid-template-columns:repeat(3,minmax(0,1fr))}#flowroot .fcol:nth-child(3):after,#flowroot .fcol:nth-child(3):before{display:none}#flowroot .flow-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:760px){#flowroot .flow{grid-template-columns:1fr}#flowroot .flow-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}#flowroot .fcol:not(:last-child):after{right:auto;left:25px;top:auto;bottom:-14px;width:1px;height:14px}#flowroot .fcol:not(:last-child):before{display:none}#flowroot .lane{grid-template-columns:minmax(68px,110px) minmax(70px,1fr) 46px}}
-@media(prefers-reduced-motion:reduce){#flowroot .fnode{transition:none}}
-/* Live Agent telemetry panel for workflow view */
-#flowroot .flow-agent-card{margin:0 0 16px;border-color:rgba(132,151,210,.17)}
+#flowroot .flow-agent-card,#flowroot .flow-dag-card,#flowroot .flow-message-card{margin:0 0 16px;border-color:rgba(132,151,210,.17)}
 #flowroot .flow-agent-summary{display:flex;flex-wrap:wrap;gap:8px 18px;padding:0 0 12px;color:var(--t2);font-size:11px}
-#flowroot .flow-agent-summary b{margin-left:4px;color:var(--t0);font-size:14px;font-variant-numeric:tabular-nums}
-#flowroot .flow-agent-summary b.live{color:#7de4b4}
-#flowroot .flow-agent-summary b.danger{color:#ff9c96}
 #flowroot .flow-agent-empty{padding:14px;border:1px dashed rgba(180,193,255,.16);border-radius:10px;color:var(--t3);font-size:11px;background:rgba(13,19,32,.28)}
-#flowroot .flow-agent-error{margin-top:10px;color:#ffaaa0}
-#flowroot .flow-agent-card table td{vertical-align:middle}
-@media(max-width:760px){#flowroot .flow-agent-card .tablewrap{overflow-x:auto}#flowroot .flow-agent-card table{min-width:760px}}
-/* Interactive task-scoped DAG */\n#flowroot .flow-dag-card{margin:0 0 16px;border-color:rgba(150,135,255,.25)}\n#flowroot .flow-dag-task{padding:12px 0;border-bottom:1px solid rgba(170,180,230,.09)}\n#flowroot .flow-dag-task:last-of-type{border-bottom:0}\n#flowroot .flow-dag-taskhead{display:flex;justify-content:space-between;gap:12px;color:var(--t2);font-size:10px;margin-bottom:10px}\n#flowroot .flow-dag-lane{display:flex;align-items:center;gap:8px;min-width:760px}\n#flowroot .flow-dag-stage{display:flex;flex:1;flex-direction:column;gap:6px;min-width:112px}\n#flowroot .flow-dag-stage.flow-dag-parallel{flex:1.35}\n#flowroot .flow-dag-lane>i{font-style:normal;color:rgba(164,150,255,.75);font-size:17px}\n#flowroot .flow-dag-node{display:flex;align-items:center;gap:7px;text-align:left;padding:8px 9px;border:1px solid rgba(167,163,230,.20);border-radius:9px;background:rgba(24,30,49,.72);color:var(--t1);cursor:pointer;min-width:0}\n#flowroot .flow-dag-node b{font-size:10px;white-space:nowrap}\n#flowroot .flow-dag-node small{margin-left:auto;color:var(--t3);font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n#flowroot .flow-dag-dot{width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:#85899b}\n#flowroot .flow-dag-node.running .flow-dag-dot{background:#70e1b0;box-shadow:0 0 10px #70e1b0}\n#flowroot .flow-dag-node.failed .flow-dag-dot,#flowroot .flow-dag-node.stale .flow-dag-dot{background:#ff938d}\n#flowroot .flow-dag-node.succeeded .flow-dag-dot{background:#8e9cff}\n#flowroot .flow-dag-node:hover{border-color:rgba(163,147,255,.65);transform:translateY(-1px)}\n#flowroot .flow-dag-missing{padding:8px;border:1px dashed rgba(160,170,210,.14);border-radius:8px;color:var(--t3);font-size:9px;text-align:center}\n#flowroot .flow-dag-detail{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:12px;margin-top:10px;border:1px solid rgba(145,132,255,.25);border-radius:10px;background:rgba(45,40,82,.18);font-size:10px;color:var(--t2)}\n#flowroot .flow-dag-detail b{color:var(--t0)}#flowroot .flow-dag-error{color:#ffaaa0}\n#flowroot .flow-dag-legend{margin-top:10px;color:var(--t3);font-size:9px}\n@media(max-width:800px){#flowroot .flow-dag-card .bd{overflow-x:auto}#flowroot .flow-dag-lane{min-width:760px}}\n#flowroot .flow-message-card{margin:0 0 16px;border-color:rgba(111,180,220,.18)}
+#flowroot .flow-dag-task{padding:12px 0;border-bottom:1px solid rgba(170,180,230,.09)}
+#flowroot .flow-dag-taskhead{display:flex;justify-content:space-between;gap:12px;color:var(--t2);font-size:10px;margin-bottom:10px}
+#flowroot .flow-dag-lane{display:flex;align-items:center;gap:8px;min-width:760px}
+#flowroot .flow-dag-stage{display:flex;flex:1;flex-direction:column;gap:6px;min-width:112px}
+#flowroot .flow-dag-node{display:flex;align-items:center;gap:7px;text-align:left;padding:8px 9px;border:1px solid rgba(167,163,230,.20);border-radius:9px;background:rgba(24,30,49,.72);color:var(--t1);cursor:pointer;min-width:0}
+#flowroot .flow-dag-node b{font-size:10px;white-space:nowrap}#flowroot .flow-dag-node small{margin-left:auto;color:var(--t3);font-size:9px}
+#flowroot .flow-dag-dot{width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:#85899b}
+#flowroot .flow-dag-node.running .flow-dag-dot{background:#70e1b0;box-shadow:0 0 10px #70e1b0}
+#flowroot .flow-dag-node.failed .flow-dag-dot,#flowroot .flow-dag-node.stale .flow-dag-dot{background:#ff938d}
+#flowroot .flow-dag-node.succeeded .flow-dag-dot{background:#8e9cff}
 #flowroot .flow-message-list{display:flex;flex-direction:column;gap:8px}
 #flowroot .flow-message-item{display:grid;grid-template-columns:100px 70px minmax(90px,150px) auto;gap:6px 10px;align-items:center;padding:10px 12px;border:1px solid rgba(155,178,218,.12);border-radius:10px;background:rgba(15,24,39,.38)}
-#flowroot .flow-message-time,#flowroot .flow-message-item small{font-size:9px;color:var(--t3);font-variant-numeric:tabular-nums}
-#flowroot .flow-message-kind{font-size:9px;color:#b5a8ff;border:1px solid rgba(160,140,255,.2);border-radius:5px;padding:3px 5px;width:max-content}
-#flowroot .flow-message-item b{font-size:10px;color:var(--t1);overflow:hidden;text-overflow:ellipsis}
-#flowroot .flow-message-arrow{font-size:9px;color:var(--t3)}
 #flowroot .flow-message-item p{grid-column:1/-1;margin:2px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--t2);font-size:10px;line-height:1.6}
-#flowroot .flow-message-item small{grid-column:1/-1}
-@media(max-width:620px){#flowroot .flow-message-item{grid-template-columns:1fr 1fr}#flowroot .flow-message-arrow{justify-self:end}}
-</style>';
+@media(max-width:1280px){#flowroot .flow{grid-template-columns:repeat(3,minmax(0,1fr))}#flowroot .flow-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:760px){.swarm-map{height:260px}.swarm-node{min-width:65px;padding:7px 5px}#flowroot .flow{grid-template-columns:1fr}#flowroot .flow-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}#flowroot .flow-dag-lane{min-width:760px}}
+@media(prefers-reduced-motion:reduce){#flowroot .fnode{transition:none}}
+</style>`;
 }
 function viewSwarm(){
   setTimeout(()=>swarmLoad(true),0);
@@ -3378,7 +3348,7 @@ flowBody=flowBodyLive;
 function viewFlow(){
   setTimeout(flowLoad,0);
   if(!FLV.on){ FLV.on=true; setTimeout(flLive,400); }
-  return '<div id="flowroot"><div class="card"><div class="bd"><span class="note">正在读取工作流状态…</span></div></div></div>';
+  return swarmTopologyCss()+'<div id="flowroot"><div class="card"><div class="bd"><span class="note">正在读取工作流状态…</span></div></div></div>';
 }
 
 function viewPipe(){
