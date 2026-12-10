@@ -44,7 +44,7 @@ class SwarmTests(unittest.TestCase):
                            "test/model", 30, runner)
         self.assertTrue(result.verified)
         self.assertEqual(result.flag, "flag{real_candidate}")
-        self.assertEqual(result.roles_run, ("recon", "solver", "verifier"))
+        self.assertEqual(result.roles_run, ("recon", "solver", "solver-alt", "verifier"))
 
 
 if __name__ == "__main__":
