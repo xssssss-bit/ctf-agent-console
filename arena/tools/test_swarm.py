@@ -358,7 +358,7 @@ class SwarmTests(unittest.TestCase):
                 cancelled.wait(3)
                 return None, "sibling stopped", session
             if role == "VERIFIER":
-                return None, "VERDICT: VERIFIED\\nindependent reproduction passed", session
+                return None, "VERDICT: VERIFIED\nindependent reproduction passed", session
             return None, "recon complete", session
 
         def cancel_session(session):
