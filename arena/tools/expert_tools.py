@@ -49,7 +49,7 @@ def tool_catalog(role: str) -> str:
         "常用示例：\n"
         "python tools/expert_tools.py --workspace \"<题目目录绝对路径>\" --role " + str(role).lower()
         + " --tool list_files\n"
-        "python tools/expert_tools.py --workspace . --role " + str(role).lower()
+        "python tools/expert_tools.py --workspace \"<题目目录绝对路径>\" --role " + str(role).lower()
         + " --tool strings --path challenge.bin\n"
         "python tools/expert_tools.py --workspace . --role " + str(role).lower()
         + " --tool sha256 --path challenge.bin\n"
@@ -59,7 +59,10 @@ def tool_catalog(role: str) -> str:
 
 def _rooted(workspace: str, rel: str = ".") -> Path:
     root = Path(workspace).expanduser().resolve(strict=True)
-    target = (root / rel).resolve(strict=True)
+    candidate = root / rel
+    if candidate.is_symlink():
+        raise ValueError("symlink paths are not accepted")
+    target = candidate.resolve(strict=True)
     if target != root and root not in target.parents:
         raise ValueError("path escapes challenge workspace")
     if target.is_symlink():
