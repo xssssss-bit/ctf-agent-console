@@ -245,68 +245,90 @@ def _magic(path):
     return ""
 
 
-def _register(root, rel, name, entry):
-    """读题面（若有）→ 分类 → 入队。"""
+def _routing_evidence(root, rel, max_files=24, max_bytes=24000):
+    """Collect bounded filenames and readable challenge text for evidence-based routing."""
+    base = CTF.safe_join(root, rel)
+    names, snippets, seen = [], [], 0
+    for dp, dirs, files in os.walk(base):
+        dirs[:] = [x for x in dirs if x not in ("work", ".git", "__pycache__")]
+        for fn in sorted(files):
+            if fn in ("flag.txt", "writeup.md") or seen >= max_files:
+                continue
+            path = os.path.join(dp, fn)
+            names.append(fn)
+            try:
+                size = os.path.getsize(path)
+                if size <= 0 or size > max_bytes:
+                    continue
+                raw = open(path, "rb").read(max_bytes + 1)
+                if b"\\x00" in raw[:4096]:
+                    continue
+                decoded = None
+                for enc in ("utf-8", "gbk"):
+                    try:
+                        decoded = raw.decode(enc)
+                        break
+                    except UnicodeDecodeError:
+                        continue
+                if decoded and sum(1 for ch in decoded if ch.isprintable() or ch in "\\r\\n\\t") / max(1, len(decoded)) > 0.88:
+                    snippets.append(decoded[:8000])
+                    seen += 1
+            except Exception:
+                continue
+    return names, "\\n".join(snippets)[:60000]
+
+
+def _classify_challenge(root, rel, name):
     d = CTF.safe_join(root, rel)
     text = ""
-    for f in ("task.md", "题目.md", "README.md", "readme.txt", "题目.txt"):
-        p = os.path.join(d, f)
-        if os.path.isfile(p):
+    for fn in ("task.md", "题目.md", "README.md", "readme.txt", "题目.txt", "origin.txt"):
+        path = os.path.join(d, fn)
+        if os.path.isfile(path):
             try:
-                text += io.open(p, encoding="utf-8", errors="replace").read()[:6000]
+                text += io.open(path, encoding="utf-8", errors="replace").read()[:6000] + "\\n"
             except Exception:
                 pass
-    _clean = []
-    for _l in text.splitlines():
-        _ls = _l.strip()
-        if _ls.startswith(("附件:", "附件：", "上传:", "上传：", "题名:", "题名：", "投递的题目", "按地址建的题")):
-            continue
-        _clean.append(_l)
-    clean_text = "\n".join(_clean)
-    # Include uploaded attachment names in semantic routing. The generated
-    # attachment metadata line is stripped above, so generic display titles
-    # (for example "题目1") must not hide a crypto/web clue in the filename.
-    attachment_names = []
-    try:
-        for dp, _, fs in os.walk(CTF.safe_join(root, rel)):
-            if os.sep + "work" in dp:
-                continue
-            attachment_names.extend(fs)
-    except Exception:
-        pass
-    route_text = clean_text + "\n" + " ".join(attachment_names)
-    agent, why = classify(name + " " + " ".join(attachment_names), route_text)
-    explicit_web = bool(re.search(r"https?://", clean_text, re.I) or
-                        re.search(r"目标地址\s*[:：]", clean_text))
-    # Semantic CTF category evidence outranks generic ZIP/PNG/PDF magic:
-    # those formats are containers and often appear in Crypto challenges.
+    clean = "\\n".join(line for line in text.splitlines()
+                        if not line.strip().startswith(("附件:", "附件：", "上传:", "上传：", "题名:", "题名：", "投递的题目", "按地址建的题")))
+    names, content = _routing_evidence(root, rel)
+    route_text = clean + "\\n" + " ".join(names) + "\\n" + content
+    agent, why = classify(name + " " + " ".join(names), route_text)
+    explicit_web = bool(re.search(r"https?://", clean, re.I) or re.search(r"目标地址\\s*[:：]", clean))
+    # Only strong executable-format evidence may override semantics. Generic
+    # image/archive/PDF signatures are not CTF categories and must not erase them.
     semantic_match = bool(re.search(r"kw=([1-9][0-9]*)", why))
-    try:
-        d0 = CTF.safe_join(root, rel)
-        for dp, _, fs in os.walk(d0):
-            if os.sep + "work" in dp or explicit_web or semantic_match:
-                continue
-            for f in sorted(fs)[:6]:
-                mg = _magic(os.path.join(dp, f))
-                if mg and mg != agent:
-                    agent, why = mg, why + " · magic改判"
+    if not explicit_web and not semantic_match:
+        for dp, dirs, files in os.walk(d):
+            dirs[:] = [x for x in dirs if x not in ("work", ".git", "__pycache__")]
+            for fn in sorted(files)[:8]:
+                mg = _magic(os.path.join(dp, fn))
+                if mg == "ctf-reverse":
+                    agent, why = mg, why + " · ELF/PE格式证据"
                     break
-            if "magic改判" in why:
+            if "ELF/PE格式证据" in why:
                 break
-    except Exception:
-        pass
+    return agent, why, names, clean
+
+
+def _register(root, rel, name, entry):
+    """Read challenge statement and attachment contents, then route and enqueue."""
+    agent, why, _names, _clean = _classify_challenge(root, rel, name)
     with db_session() as c:
-        try:
+        row = c.execute("SELECT id,status FROM queue WHERE rel=?", (rel,)).fetchone()
+        if row:
+            if row["status"] in ("failed", "skipped", "queued"):
+                c.execute("UPDATE queue SET status='queued', agent=?, note=? WHERE rel=?",
+                          (agent, "重新投递/重新识别 · " + why, rel))
+        else:
             c.execute("INSERT INTO queue(name,rel,agent,status,created,note) VALUES(?,?,?,'queued',?,?)",
                       (name, rel, agent, now(), "投递：" + entry + " · " + why))
-        except sqlite3.IntegrityError:
-            c.execute("UPDATE queue SET status='queued', agent=?, note=? WHERE rel=? AND status IN ('failed','skipped')",
-                      (agent, "重新投递 · " + why, rel))
     try:
-        _swarm_blackboard(root).enqueue_task(
-            str(rel), str(rel),
-            {"name": name, "rel": rel, "agent": agent, "source": "pipeline"},
-            max_attempts=3)
+        board = _swarm_blackboard(root)
+        payload = {"name": name, "rel": rel, "agent": agent, "source": "pipeline"}
+        if hasattr(board, "refresh_task_payload"):
+            board.refresh_task_payload(str(rel), payload, max_attempts=3)
+        else:
+            board.enqueue_task(str(rel), str(rel), payload, max_attempts=3)
     except Exception as exc:
         with db_session() as c:
             c.execute("UPDATE queue SET note=note||? WHERE rel=?",
@@ -595,8 +617,21 @@ def _run_opencode(root, row, log_path, timeout=900, prompt_text=None, model_over
                 p.wait(timeout=timeout)
                 code = p.returncode
             except subprocess.TimeoutExpired:
+                # Kill the process tree on Windows, then always kill/wait the
+                # direct child as a portable fallback. Never leave a live child
+                # behind while the queue is marked retryable.
+                if os.name == "nt":
+                    try:
+                        subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"],
+                                       capture_output=True, timeout=20)
+                    except Exception:
+                        pass
                 try:
-                    subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"], capture_output=True, timeout=20)
+                    p.kill()
+                except Exception:
+                    pass
+                try:
+                    p.wait(timeout=10)
                 except Exception:
                     pass
                 code = -9
@@ -811,7 +846,7 @@ def _run_dactf_swarm(root, row, log_path, base_prompt=None, blackboard=None):
     # Start with the primary expert's configured model; each routed specialist
     # may override it independently in runner() below.
     model = agent_model(root, row.get("agent")) or default_model(root)
-    timeout = max(60, min(2700, int(os.environ.get("DACTF_PIPE_TIMEOUT", "900"))))
+    timeout = max(60, min(900, int(os.environ.get("DACTF_PIPE_TIMEOUT", "360"))))
     board = blackboard or _swarm_blackboard(root)
 
     def runner(agent, role_prompt, role_model, role_timeout, session=None):
@@ -1009,9 +1044,20 @@ def _worker(root, generation=None):
         owner = "pipeline-%s" % os.getpid()
         board = _swarm_blackboard(root)
         try:
-            board.enqueue_task(str(row["rel"]), str(row["rel"]),
-                               {"name": row["name"], "rel": row["rel"],
-                                "agent": row["agent"], "source": "pipeline"}, max_attempts=3)
+            # Re-read challenge evidence on every retry. A stale persisted
+            # category must never dictate the next attempt.
+            agent, why, _names, _statement = _classify_challenge(root, row["rel"], row["name"])
+            if agent != row.get("agent"):
+                with db_session() as c:
+                    c.execute("UPDATE queue SET agent=?, note=? WHERE id=? AND status='running'",
+                              (agent, "重试前重新分类 · " + why, row["id"]))
+                row["agent"] = agent
+            payload = {"name": row["name"], "rel": row["rel"],
+                       "agent": row["agent"], "source": "pipeline"}
+            if hasattr(board, "refresh_task_payload"):
+                board.refresh_task_payload(str(row["rel"]), payload, max_attempts=3)
+            else:
+                board.enqueue_task(str(row["rel"]), str(row["rel"]), payload, max_attempts=3)
             claim = board.claim_task(owner, lease_seconds=3600, scope=str(row["rel"]))
             if claim is None:
                 with db_session() as c:
