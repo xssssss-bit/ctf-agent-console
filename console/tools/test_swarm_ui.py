@@ -37,6 +37,14 @@ class SwarmUiTests(unittest.TestCase):
         self.assertIn('href="#/usage"', self.webui)
         self.assertIn("swarmTopologyCss", self.webui)
 
+    def test_workflow_shows_live_agent_heartbeat_and_failure_state(self):
+        self.assertIn('jget("/api/swarm/state")', self.webui)
+        self.assertIn("Agent 实时运行态", self.webui)
+        self.assertIn("agent_counts", self.webui)
+        self.assertIn("心跳超时", self.webui)
+        self.assertIn("last_error", self.webui)
+        self.assertIn("没有数据不代表 Agent 在线", self.webui)
+
     def test_legacy_diagnostics_are_collapsed_not_deleted(self):
         self.assertIn('高级诊断 / 历史考核', self.webui)
         self.assertIn('["高级诊断 / 历史考核"]', self.webui)
