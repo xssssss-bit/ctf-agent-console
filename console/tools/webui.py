@@ -2099,6 +2099,16 @@ function swarmTopologyCss(){
 @media(max-width:1280px){#flowroot .flow{grid-template-columns:repeat(3,minmax(0,1fr))}#flowroot .fcol:nth-child(3):after,#flowroot .fcol:nth-child(3):before{display:none}#flowroot .flow-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:760px){#flowroot .flow{grid-template-columns:1fr}#flowroot .flow-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}#flowroot .fcol:not(:last-child):after{right:auto;left:25px;top:auto;bottom:-14px;width:1px;height:14px}#flowroot .fcol:not(:last-child):before{display:none}#flowroot .lane{grid-template-columns:minmax(68px,110px) minmax(70px,1fr) 46px}}
 @media(prefers-reduced-motion:reduce){#flowroot .fnode{transition:none}}
+/* Live Agent telemetry panel for workflow view */
+#flowroot .flow-agent-card{margin:0 0 16px;border-color:rgba(132,151,210,.17)}
+#flowroot .flow-agent-summary{display:flex;flex-wrap:wrap;gap:8px 18px;padding:0 0 12px;color:var(--t2);font-size:11px}
+#flowroot .flow-agent-summary b{margin-left:4px;color:var(--t0);font-size:14px;font-variant-numeric:tabular-nums}
+#flowroot .flow-agent-summary b.live{color:#7de4b4}
+#flowroot .flow-agent-summary b.danger{color:#ff9c96}
+#flowroot .flow-agent-empty{padding:14px;border:1px dashed rgba(180,193,255,.16);border-radius:10px;color:var(--t3);font-size:11px;background:rgba(13,19,32,.28)}
+#flowroot .flow-agent-error{margin-top:10px;color:#ffaaa0}
+#flowroot .flow-agent-card table td{vertical-align:middle}
+@media(max-width:760px){#flowroot .flow-agent-card .tablewrap{overflow-x:auto}#flowroot .flow-agent-card table{min-width:760px}}
 </style>';
 }
 function viewSwarm(){
@@ -2946,7 +2956,7 @@ function flAvg(arr){ const v=arr.filter(r=>r.started&&r.finished).map(r=>(new Da
 function flowBody(){
   if(!FLOW) return '<div class="card"><div class="bd"><span class="note">正在读取工作流状态…</span></div></div>';
   if(FLOW.err) return '<div class="card"><div class="bd"><span class="note">读取失败：'+esc(FLOW.err)+'</span></div></div>';
-  const p=FLOW.p||{}, e=FLOW.e||{}, q=(p.queue||[]), c=p.counts||{};
+  const p=FLOW.p||{}, e=FLOW.e||{}, a=FLOW.s||{}, q=(p.queue||[]), c=p.counts||{};
   const doms=(e.domains||[]);
   const running=q.filter(r=>r.status==="running");
   const flagRows=q.filter(r=>r.status==="flag");
@@ -3040,11 +3050,33 @@ function flowBody(){
       '<td><button class="mini" onclick="pipeDel(\''+nm+'\')">删除</button></td></tr>';
   }).join("");
 
+  const agentRows=(a.agents||[]).slice(0,12);
+  const ac=a.agent_counts||{};
+  const agentStatus={running:"执行中",succeeded:"已完成",failed:"失败",cancelled:"已取消",stale:"心跳超时"};
+  const agentPanel='<div class="card flow-agent-card"><div class="hd"><h2>Agent 实时运行态</h2><span class="spacer"></span>'+
+    '<span class="note">数据库心跳 · 30 秒未更新标记为超时</span></div>'+
+    '<div class="bd"><div class="flow-agent-summary">'+
+      '<span>执行中 <b class="live">'+(ac.running||0)+'</b></span>'+
+      '<span>已完成 <b>'+(ac.succeeded||0)+'</b></span>'+
+      '<span>失败 <b class="danger">'+(ac.failed||0)+'</b></span>'+
+      '<span>超时 <b class="danger">'+(ac.stale||0)+'</b></span>'+
+      '<span>取消 <b>'+(ac.cancelled||0)+'</b></span></div>'+
+      (agentRows.length?'<div class="tablewrap"><table><thead><tr><th>专家 / Agent</th><th>模型</th><th>状态</th><th>启动时间</th><th>最近心跳</th><th>异常摘要</th></tr></thead><tbody>'+
+        agentRows.map(function(x){var st=x.status||"unknown";return '<tr><td class="mono">'+esc(x.role||x.agent_id||"—")+'</td>'+
+          '<td class="mono ellip" style="max-width:180px" title="'+esc(x.model||"")+'">'+esc(x.model||"未记录")+'</td>'+
+          '<td>'+badge(agentStatus[st]||st)+'</td><td class="mono">'+esc(flT(x.started_at))+'</td>'+
+          '<td class="mono">'+esc(flT(x.heartbeat_at))+'</td>'+
+          '<td class="ellip" style="max-width:220px" title="'+esc(x.last_error||"")+'">'+esc(x.last_error||"—")+'</td></tr>';}).join("")+
+        '</tbody></table></div>':'<div class="flow-agent-empty">尚无 Agent 生命周期记录。启动本地蜂群任务后，这里会显示真实心跳；没有数据不代表 Agent 在线。</div>')+
+      (a.db_error?'<div class="note flow-agent-error">监控数据库读取异常：'+esc(a.db_error)+'</div>':'')+
+    '</div></div>';
+
   return metrics+
     '<div class="flowbar"><span class="flow-live-dot"></span><span class="flow-refresh" onclick="flowLoad()">↻ 刷新状态</span>'+
       '<span class="note">每 3 秒自动刷新 · 更新于 '+esc(FLOW.at.toTimeString().slice(0,8))+'</span>'+
       '<span class="spacer"></span><span class="note">执行中 '+running.length+' · 排队 '+(c.queued||0)+' · 出旗 '+(c.flag||0)+' · 失败 '+(c.failed||0)+'</span>'+
       '<span class="chip" onclick="pipeDelDone()">清理已出旗</span></div>'+
+    agentPanel+
     '<div class="flow"><div class="fcol"><div class="fcolhd">1 采集</div>'+s1+'</div>'+
       '<div class="fcol"><div class="fcolhd">2 分类</div>'+s2+'</div>'+
       '<div class="fcol"><div class="fcolhd">3 领域专家（并行）</div>'+s3+'</div>'+
@@ -3061,8 +3093,8 @@ function flowBody(){
 let FLOW=null, FLOWT=0;
 async function flowLoad(){
   try{
-    const [p,e]=await Promise.all([jget("/api/pipe/state"),jget("/api/experts")]);
-    FLOW={p:(p&&p.ok)?p:null,e:(e&&e.ok)?e:null,at:new Date()};
+    const [p,e,s]=await Promise.all([jget("/api/pipe/state"),jget("/api/experts"),jget("/api/swarm/state")]);
+    FLOW={p:(p&&p.ok)?p:null,e:(e&&e.ok)?e:null,s:(s&&s.ok)?s:null,at:new Date()};
   }catch(err){ FLOW={err:String(err&&err.message||err),at:new Date()}; }
   const r=$("flowroot");
   if(r){
