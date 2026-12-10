@@ -652,8 +652,18 @@ def solve_one(events_id: str, task: dict, tok: str, st: dict, opts) -> dict:
 
     # DACTF：每题独立 Recon → Solver → Verifier；必要时最多一次 Rescue。
     # 每个角色拥有独立且按题目隔离的会话，绝不复用跨题的类别会话。
+    solver_models = tuple(
+        value.strip() for value in (opts.solver_models or "").split(",") if value.strip()
+    )
+    swarm_config = swarm_mod.SwarmConfig(
+        timeout_seconds=opts.timeout,
+        solver_models=solver_models,
+        verifier_model=opts.verifier_model or "",
+        rescue_model=opts.rescue_model or "",
+    )
     swarm_result = swarm_mod.run_swarm(
-        f"{events_id}:{rel}", agent, prompt, opts.model, opts.timeout, run_swarm_solver
+        f"{events_id}:{rel}", agent, prompt, opts.model, opts.timeout,
+        run_swarm_solver, config=swarm_config
     )
     flag = swarm_mod.verified_submission_candidate(swarm_result)
     tail, session = swarm_result.transcript, swarm_result.session
@@ -908,6 +918,12 @@ def main() -> int:
     ap.add_argument("--max-wrong", type=int, default=2,
                     help="同一题被平台判错几次后停止自动重试（默认 2，与 AGENTS.md 的「判错 2 次转人工」一致）")
     ap.add_argument("--model", default=os.environ.get("CF_MODEL", "bailian/deepseek-v4.1-flash-1017"))
+    ap.add_argument("--solver-models", default=os.environ.get("CF_SOLVER_MODELS", ""),
+                    help="可选的逗号分隔 Solver 模型列表；需先在 OpenCode 中配置对应 provider")
+    ap.add_argument("--verifier-model", default=os.environ.get("CF_VERIFIER_MODEL", ""),
+                    help="可选独立验证模型；留空则沿用 --model")
+    ap.add_argument("--rescue-model", default=os.environ.get("CF_RESCUE_MODEL", ""),
+                    help="可选救援模型；留空则沿用 --model")
     ap.add_argument("--timeout", type=int, default=2700)
     ap.add_argument("--user", default=os.environ.get("CF_USER", ""))
     ap.add_argument("--password", default=os.environ.get("CF_PASS", ""))
