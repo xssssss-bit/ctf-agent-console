@@ -429,6 +429,23 @@ class PipelineQueueSafetyTests(unittest.TestCase):
         self.assertEqual(pipeline.classify("challenge mobile.apk")[0], "ctf-reverse")
         self.assertEqual(pipeline.classify("challenge archive.jar")[0], "ctf-reverse")
 
+    def test_crypto_key_extensions_and_attachment_urls_do_not_force_web(self):
+        self.assertEqual(pipeline.classify("challenge private.pem")[0], "ctf-crypto")
+        self.assertEqual(pipeline.classify("challenge secret.enc")[0], "ctf-crypto")
+        self.assertNotEqual(
+            pipeline.classify("challenge README.txt", "Reference docs: https://example.com/help")[0],
+            "ctf-web")
+
+    def test_explicit_target_url_in_statement_still_routes_web(self):
+        rel = "challenges/inbox/explicit-web"
+        task_dir = os.path.join(self.root, *rel.split("/"))
+        os.makedirs(task_dir, exist_ok=True)
+        with open(os.path.join(task_dir, "题目.md"), "w", encoding="utf-8") as fh:
+            fh.write("目标地址：https://authorized-lab.example/challenge")
+        agent, why, _names, _statement = pipeline._classify_challenge(self.root, rel, "challenge")
+        self.assertEqual(agent, "ctf-web")
+        self.assertEqual(why, "explicit-target-url")
+
     def test_extension_is_taken_from_actual_nested_attachment_filename(self):
         rel = "challenges/inbox/extension-only"
         task_dir = os.path.join(self.root, *rel.split("/"))
