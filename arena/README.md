@@ -180,6 +180,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\stop-monitor.ps1
 
 ## 安全约定
 
+- OpenCode 权限规则按最后匹配项生效；所有 Agent 的危险操作拒绝规则放在宽泛 allow 规则之后，避免被覆盖。显式 `deny` 即使在 `opencode run --auto` 下也不会被自动批准。
+- Solver / Verifier 禁止 websearch、webfetch、项目工具源码和 Agent 配置编辑；拒绝常见破坏性系统命令，并禁止访问项目工作目录之外的文件路径。
+- **边界说明：这仍不是完整 OS 沙箱。** Agent 的 shell 在宿主机用户权限下运行，命令内动态网络访问无法仅靠提示词或命令黑名单严格限制。真实比赛前应使用专用虚拟机/容器与出站防火墙，只允许明确授权的题目靶机；不要在含个人资料、生产凭据或重要文件的主机上直接运行。
 - 密码只走 `CF_PASS` 环境变量或交互输入，不落盘、不打印。
 - token 只缓存在 `.cf_token.json`（已被 `.gitignore` 忽略）。Windows 上写入后会用 `icacls` 收紧 ACL，Linux/macOS 用 `chmod 600`。
 - **附件是不可信输入**：出题人给的文件可能诱导执行。`setup.sh`、`.exe`、Office 宏、`npm install` 一律先在隔离容器里看。
