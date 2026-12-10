@@ -1,0 +1,51 @@
+# -*- coding: utf-8 -*-
+"""Unit tests for the DACTF coordinator; no network or model calls."""
+import unittest
+
+from swarm import run_swarm, session_id
+
+
+class SwarmTests(unittest.TestCase):
+    def test_sessions_are_stable_and_isolated(self):
+        self.assertEqual(session_id("challenge-1", "solver"),
+                         session_id("challenge-1", "solver"))
+        self.assertNotEqual(session_id("challenge-1", "solver"),
+                            session_id("challenge-2", "solver"))
+        self.assertNotEqual(session_id("challenge-1", "solver"),
+                            session_id("challenge-1", "verifier"))
+
+    def test_flag_requires_explicit_verifier_approval(self):
+        calls = []
+
+        def runner(agent, prompt, model, timeout, session):
+            calls.append((prompt, session))
+            if "[ROLE: SOLVER]" in prompt:
+                return "flag{candidate}", "derived from evidence.txt", session
+            if "[ROLE: VERIFIER]" in prompt:
+                return None, "VERDICT: REJECTED\nmissing reproduction", session
+            return None, "recon facts", session
+
+        result = run_swarm("challenge-1", "ctf-misc", "base prompt",
+                           "test/model", 30, runner)
+        self.assertFalse(result.verified)
+        self.assertIsNone(result.flag)
+        self.assertIn("verifier", result.roles_run)
+        self.assertEqual(len({sid for _, sid in calls}), len(calls))
+
+    def test_verified_candidate_is_returned(self):
+        def runner(agent, prompt, model, timeout, session):
+            if "[ROLE: SOLVER]" in prompt:
+                return "flag{real_candidate}", "reproduced with python solve.py", session
+            if "[ROLE: VERIFIER]" in prompt:
+                return None, "VERDICT: VERIFIED\nindependent reproduction passed", session
+            return None, "RECON_REPORT: attachment inventory complete", session
+
+        result = run_swarm("challenge-2", "ctf-crypto", "base prompt",
+                           "test/model", 30, runner)
+        self.assertTrue(result.verified)
+        self.assertEqual(result.flag, "flag{real_candidate}")
+        self.assertEqual(result.roles_run, ("recon", "solver", "verifier"))
+
+
+if __name__ == "__main__":
+    unittest.main()
