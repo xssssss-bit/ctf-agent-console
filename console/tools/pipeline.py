@@ -319,7 +319,8 @@ def _classify_challenge(root, rel, name):
         path = os.path.join(d, fn)
         if os.path.isfile(path):
             try:
-                text += io.open(path, encoding="utf-8", errors="replace").read()[:6000] + "\n"
+                with io.open(path, encoding="utf-8", errors="replace") as fh:
+                    text += fh.read()[:6000] + "\n"
             except Exception:
                 pass
     clean = "\n".join(line for line in text.splitlines()
@@ -430,7 +431,8 @@ def providers(root):
     """{provider: [model,...]}，读现场 opencode.json；失败返回 {}。"""
     path = os.path.join(root, "opencode.json")
     try:
-        raw = _jsonc(io.open(path, encoding="utf-8", errors="replace").read())
+        with io.open(path, encoding="utf-8", errors="replace") as fh:
+            raw = _jsonc(fh.read())
         cfg = json.loads(raw)
     except Exception:
         return {}
@@ -466,7 +468,8 @@ ASKILL_RE = re.compile(r"<!--\s*skills:v1\s*(\[.*?\])\s*-->", re.S)
 def _agent_md(root, agent):
     p = os.path.join(root, ".opencode", "agents", "%s.md" % agent)
     try:
-        return io.open(p, encoding="utf-8", errors="replace").read()
+        with io.open(p, encoding="utf-8", errors="replace") as fh:
+            return fh.read()
     except Exception:
         return ""
 
@@ -779,7 +782,8 @@ def live_text(key):
 
 def _read_text(path, limit=None):
     try:
-        raw = io.open(path, "rb").read()
+        with io.open(path, "rb") as fh:
+            raw = fh.read()
     except Exception:
         return ""
     if limit:
@@ -1648,7 +1652,8 @@ def _hint_url(d):
         if not os.path.isfile(p):
             continue
         try:
-            md = io.open(p, encoding="utf-8", errors="replace").read()
+            with io.open(p, encoding="utf-8", errors="replace") as fh:
+                md = fh.read()
         except Exception:
             continue
         m = re.search(r"^#+\s*提示\s*$([\s\S]*?)(?=^#+\s|\Z)", md, re.M)
@@ -1685,7 +1690,8 @@ def set_hint(root, key, hint="", url=""):
     p = os.path.join(d, "题目.md")
     base = ""
     if os.path.isfile(p):
-        base = io.open(p, encoding="utf-8", errors="replace").read()
+        with io.open(p, encoding="utf-8", errors="replace") as fh:
+            base = fh.read()
     base = re.sub(r"^#+\s*提示\s*$[\s\S]*?(?=^#+\s|\Z)", "", base, flags=re.M)
     base = re.sub(r"^#+\s*目标地址\s*$[\s\S]*?(?=^#+\s|\Z)", "", base, flags=re.M)
     add = ""
