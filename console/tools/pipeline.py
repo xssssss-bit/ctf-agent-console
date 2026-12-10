@@ -18,6 +18,7 @@ import hashlib
 import threading
 import subprocess
 import collections
+from contextlib import contextmanager
 import traps
 import archive_safety
 
@@ -101,6 +102,20 @@ def db():
             except Exception:
                 pass
     return c
+
+
+@contextmanager
+def db_session():
+    """Commit/rollback and always close a short-lived SQLite connection."""
+    con = db()
+    try:
+        yield con
+        con.commit()
+    except Exception:
+        con.rollback()
+        raise
+    finally:
+        con.close()
 
 
 def now():
@@ -250,7 +265,7 @@ def _register(root, rel, name, entry):
                 break
     except Exception:
         pass
-    with db() as c:
+    with db_session() as c:
         try:
             c.execute("INSERT INTO queue(name,rel,agent,status,created,note) VALUES(?,?,?,'queued',?,?)",
                       (name, rel, agent, now(), "投递：" + entry + " · " + why))
@@ -677,7 +692,7 @@ def flag_of(root, row, out, log_path):
 def run_one(root, row):
     d = CTF.safe_join(root, row["rel"])
     sess = row["session"] or ("ses_pipe_%06x" % (int(hashlib.sha1(row["rel"].encode()).hexdigest()[:8], 16) % 0xFFFFFF))
-    with db() as c:
+    with db_session() as c:
         c.execute("UPDATE queue SET status='running', session=?, started=?, attempts=attempts+1 WHERE id=?",
                   (sess, now(), row["id"]))
         row = dict(c.execute("SELECT * FROM queue WHERE id=?", (row["id"],)).fetchone())
@@ -687,7 +702,7 @@ def run_one(root, row):
     except Exception as _e:
         _scan = {"risky": False, "err": str(_e)}
     PIPE.setdefault("traps", {})[row["id"]] = _scan
-    with db() as c:
+    with db_session() as c:
         c.execute("UPDATE queue SET log=? WHERE id=?", (log_path, row["id"]))
     code, secs = _run_opencode(root, row, log_path)
     out = _read_text(log_path)
@@ -733,7 +748,7 @@ def run_one(root, row):
     row["finished"] = fin
     row["note"] = note
     _write_wp(root, row, flag, out, code, secs, log_path)
-    with db() as c:
+    with db_session() as c:
         c.execute("UPDATE queue SET status=?, flag=?, finished=?, note=?, suspect=?, suspect_reason=? WHERE id=?",
                   (status, flag or "", fin, note, sus, sus_why, row["id"]))
     return status, flag
@@ -805,7 +820,7 @@ def _worker(root):
         try:
             run_one(root, row)
         except Exception as e:
-            with db() as c:
+            with db_session() as c:
                 c.execute("UPDATE queue SET status='failed', finished=?, note=? WHERE id=?",
                           (now(), "异常：" + str(e)[:120], row["id"]))
 
@@ -956,7 +971,7 @@ def verdict(root, key, v, note=""):
         where, args = "name=?", (key,)
     else:
         where, args = "id=?", (int(key),)
-    with db() as c:
+    with db_session() as c:
         row = c.execute("SELECT * FROM queue WHERE " + where, args).fetchone()
         if not row:
             return {"ok": False, "error": "没有这条任务"}
@@ -978,7 +993,7 @@ def verdict(root, key, v, note=""):
 
 
 def state(root):
-    with db() as c:
+    with db_session() as c:
         rows = [dict(r) for r in c.execute("SELECT * FROM queue ORDER BY id DESC LIMIT 200")]
     lp = os.path.join(root, "logs", "pipe")
     for r in rows:
@@ -1052,7 +1067,7 @@ def state(root):
 def mark(row_id, status):
     """row_id 可以是 id，也可以是题名（网页按名字点按钮）。"""
     n = 0
-    with db() as c:
+    with db_session() as c:
         if isinstance(row_id, str) and not row_id.isdigit():
             cur = c.execute("UPDATE queue SET status=?, finished=COALESCE(finished,?) WHERE name=?",
                             (status, now(), row_id))
@@ -1157,7 +1172,7 @@ def _hint_url(d):
 def set_hint(root, key, hint="", url=""):
     """给已有题目补一条提示 / 目标地址（写进 题目.md，下一轮 prompt 会带上）。"""
     d = None
-    with db() as c:
+    with db_session() as c:
         row = None
         if str(key).isdigit():
             row = c.execute("SELECT rel FROM queue WHERE id=?", (int(key),)).fetchone()
