@@ -240,7 +240,7 @@ def build_prompt(events_id: str, task: dict, detail: dict, pod: str | None,
     if brief:
         lines += ["", "== 团队简报（来自黑板，别的成员留下的）==", brief]
     if hints:
-        lines += ["", "== 机械快筛事实（脚本产出，不需要再验证，可直接用）=="]
+        lines += ["", "== 机械快筛线索（只作方向提示；候选 flag 必须由独立验证官复现）=="]
         lines += [f"  · {h}" for h in hints[:12]]
     if pod:
         lines.append(f"容器靶机：{pod}（只打这个地址）")
