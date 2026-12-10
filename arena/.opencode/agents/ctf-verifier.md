@@ -27,6 +27,87 @@ permissions:
   - action: subagent
     resource: "*"
     effect: deny
+  - action: edit
+    resource: "**/.opencode/**"
+    effect: deny
+  - action: edit
+    resource: ".opencode/**"
+    effect: deny
+  - action: edit
+    resource: "**/AGENTS.md"
+    effect: deny
+  - action: edit
+    resource: "AGENTS.md"
+    effect: deny
+  - action: edit
+    resource: "**/tools/**"
+    effect: deny
+  - action: edit
+    resource: "tools/**"
+    effect: deny
+  - action: read
+    resource: "**/.cf_token.json"
+    effect: deny
+  - action: read
+    resource: "**/.cf_config.json"
+    effect: deny
+  - action: shell
+    resource: "*iex *"
+    effect: deny
+  - action: shell
+    resource: "*Invoke-Expression*"
+    effect: deny
+  - action: shell
+    resource: "*Remove-Item*Recurse*"
+    effect: deny
+  - action: shell
+    resource: "*git push*"
+    effect: deny
+  - action: shell
+    resource: "rm *"
+    effect: deny
+  - action: shell
+    resource: "Remove-Item *"
+    effect: deny
+  - action: shell
+    resource: "del *"
+    effect: deny
+  - action: shell
+    resource: "format *"
+    effect: deny
+  - action: shell
+    resource: "diskpart *"
+    effect: deny
+  - action: shell
+    resource: "shutdown *"
+    effect: deny
+  - action: shell
+    resource: "Stop-Computer*"
+    effect: deny
+  - action: shell
+    resource: "Restart-Computer*"
+    effect: deny
+  - action: shell
+    resource: "bcdedit *"
+    effect: deny
+  - action: shell
+    resource: "reg delete *"
+    effect: deny
+  - action: shell
+    resource: "Clear-Disk*"
+    effect: deny
+  - action: shell
+    resource: "Remove-Partition*"
+    effect: deny
+  - action: webfetch
+    resource: "*"
+    effect: deny
+  - action: websearch
+    resource: "*"
+    effect: deny
+  - action: external_directory
+    resource: "*"
+    effect: deny
 ---
 
 # DACTF Independent Verifier
