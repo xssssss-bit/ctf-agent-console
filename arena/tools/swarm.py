@@ -148,7 +148,8 @@ def extract_evidence(transcript: str) -> tuple[dict, ...]:
     for match in _EVIDENCE_RE.finditer(transcript or ""):
         kind, source, summary, confidence = match.groups()
         value = " ".join((summary or "").split())
-        if re.search(r"(?i)flag\s*\{", value) or re.search(r"(?i)(bearer\s+|token\s*[:=])", value):
+        sensitive_text = " ".join((kind, source, value))
+        if re.search(r"(?i)(flag\\s*\\{|bearer\\s+|(?:token|api[_-]?key|password|passwd|secret)\\s*[:=])", sensitive_text):
             continue
         key = (kind.strip().lower(), source.strip(), value)
         if key in seen:
@@ -212,21 +213,23 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
         "rescue": primary_agent if primary_agent != secondary_agent else agent,
     }
 
-    def invoke(role: str, context: str = "", agent_override: str | None = None):
+    def invoke(role: str, context: str = "", agent_override: str | None = None,
+               session_tag: str = ""):
         selected_agent = agent_override or role_agents.get(role, agent)
-        sid = session_id(challenge_id, f"{role}-{selected_agent}")
+        sid = session_id(challenge_id, f"{role}-{selected_agent}-{session_tag}")
         flag, output, returned_session = runner(
             selected_agent, _role_prompt(role, prompt, context), model,
             min(timeout, cfg.timeout_seconds), sid
         )
         return role, flag, output, returned_session or sid, selected_agent
 
-    def call(role: str, context: str = "", agent_override: str | None = None):
+    def call(role: str, context: str = "", agent_override: str | None = None,
+             session_tag: str = ""):
         nonlocal last_session
         if len(roles) >= cfg.max_roles:
             return None, "ROLE_BUDGET_EXHAUSTED"
         roles.append(role)
-        _, flag, output, last_session, selected_agent = invoke(role, context, agent_override)
+        _, flag, output, last_session, selected_agent = invoke(role, context, agent_override, session_tag)
         transcript.append(f"===== {role.upper()} [{selected_agent}] =====\n{output}")
         return flag, output
 
@@ -284,7 +287,7 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
     approved = False
     candidate = candidates[0][0]
     # Verify each candidate with the other domain expert whenever a cross-domain route exists.
-    for candidate, source_agent, source_role in candidates:
+    for candidate_index, (candidate, source_agent, source_role) in enumerate(candidates):
         verifier_agent = secondary_agent if source_agent == primary_agent else primary_agent
         if primary_agent == secondary_agent:
             verifier_agent = primary_agent
@@ -297,7 +300,7 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
                    "verifier-" + ("a" if source_role == "solver" else "b"))
         if node_id not in ready_task_ids(dag, completed_nodes):
             continue
-        _, verification = call("verifier", verify_context, verifier_agent)
+        _, verification = call("verifier", verify_context, verifier_agent, f"candidate-{candidate_index + 1}")
         approved = bool(re.search(r"(?im)^\s*VERDICT\s*:\s*VERIFIED\s*$", verification))
         completed_nodes.add(node_id)
         if not approved and source_agent not in failed_agents:
@@ -330,7 +333,7 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
                 _, verification = call("verifier", (
                     "请独立复核新的候选 flag: " + candidate +
                     "\n\n新求解证据：\n" + rescue[-16000:]
-                ), verifier_agent)
+                ), verifier_agent, "rescue-retry")
                 approved = bool(re.search(r"(?im)^\s*VERDICT\s*:\s*VERIFIED\s*$", verification))
                 completed_nodes.add("rescue-verifier")
                 if not approved and rescue_agent not in failed_agents:
