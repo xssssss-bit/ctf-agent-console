@@ -210,6 +210,10 @@ function badge(txt,tone){ return '<span class="st '+(tone||'')+'">'+esc(txt)+'</
 
 const PST={running:['运行中','running'],flag:['出旗','done'],submitted:['已提交','done'],
                  failed:['失败','failed'],queued:['排队',''],timeout:['超时','timeout']};
+function agentLabel(s){
+  const names={'ctf-commander':'总指挥','ctf-web':'Web 专家','ctf-crypto':'密码学专家','ctf-misc':'综合题专家','ctf-reverse':'逆向分析专家','ctf-pwn':'二进制利用专家','recon':'侦察员','solver':'解题员','verifier':'验证员','rescue':'救援员'};
+  return names[String(s||'').toLowerCase()]||s||'智能体';
+}
 function isPipeSess(s){ return String(s||'').indexOf('ses_pipe')===0 }
 function psessHtml(){
   const ps=(CTF.psessions||CTF.sessions||[]);
@@ -220,7 +224,7 @@ function psessHtml(){
       '<b class="cdel" title="删除这条会话（Shift+点击 = 彻底删除）" onclick="event.stopPropagation();sessDel(\''+esc(s.session)+'\',event)">×</b>'+
       '<div class="ct">'+esc(s.name||s.title||s.session)+
         ' <span class="st '+st[1]+'" style="height:18px;font-size:10.5px;padding:0 6px">'+st[0]+'</span></div>'+
-      '<div class="cs">'+esc(s.agent||'')+' · '+esc(String(s.session).slice(-8))+
+      '<div class="cs">'+esc(agentLabel(s.agent))+' · '+esc(String(s.session).slice(-8))+
         (s.title?' · '+esc(String(s.title).slice(0,16)):'')+'</div></div>';
   }).join('');
 }
@@ -268,7 +272,7 @@ function viewChat(){
    '<div class="card"><div class="hd"><h2>会话</h2><span class="spacer"></span><button class="mini" onclick="chatNew()">新建</button></div>'+
     '<div class="clist"><div id="plist">'+psessHtml()+'</div>'+(cs.length?cs.map(c=>'<div class="citem '+(c.session===CHATSEL?'on':'')+'" onclick="chatPick(\''+c.session+'\')">'+
       '<b class="cdel" title="删除这条会话（Shift+点击 = 彻底删除）" onclick="event.stopPropagation();sessDel(\''+esc(c.session)+'\',event)">×</b>'+
-      '<div class="ct">'+esc(c.title)+'</div><div class="cs">'+esc(c.agent)+' · '+c.n+' 条 · '+esc((c.updated||"").slice(5,16))+'</div></div>').join(''):
+      '<div class="ct">'+esc(c.title)+'</div><div class="cs">'+esc(agentLabel(c.agent))+' · '+c.n+' 条 · '+esc((c.updated||"").slice(5,16))+'</div></div>').join(''):
       '<div class="note" style="padding:10px">还没有会话，点「新建」。</div>')+'</div></div>'+
    '<div class="card chatmain"><div class="hd"><h2>'+esc(cur.title||'对话')+'</h2><span class="spacer"></span>'+
      '<span class="note mono" style="font-size:11.5px">'+esc(CHATSEL||'')+'</span>'+
@@ -276,7 +280,7 @@ function viewChat(){
     '<div class="msgs" id="msgs"></div>'+
     '<div class="composer"><div class="chips" id="chips"></div>'+
       '<textarea id="cin" placeholder="问点什么…例如：先看 files/ 里的东西，给我三条思路，别动手。"></textarea>'+
-      '<div class="row"><select id="cagent">'+['ctf-commander','ctf-crypto','ctf-misc','ctf-reverse','ctf-pwn','ctf-web'].map(a=>'<option>'+a+'</option>').join('')+'</select>'+
+      '<div class="row"><select id="cagent">'+[['ctf-commander','总指挥'],['ctf-web','Web 专家'],['ctf-crypto','密码学专家'],['ctf-misc','综合题专家'],['ctf-reverse','逆向分析专家'],['ctf-pwn','二进制利用专家']].map(([a,n])=>'<option value="'+a+'">'+n+'</option>').join('')+'</select>'+
       '<button onclick="document.getElementById(\'cf\').click()">加附件</button>'+
       '<input type="file" id="cf" multiple style="display:none" onchange="chatFiles(this)">'+
       '<span class="spacer"></span><span class="note" id="chatstate"></span>'+
@@ -291,11 +295,11 @@ async function chatPaint(){
     if(!t||!t.items||!t.items.length){ box.innerHTML='<span class="note">这条流水线会话还没有可读消息。</span>'; return }
     const m=t.meta||{};
     box.innerHTML='<div class="smeta">'+esc(m.title||'')+' · <span class="mono">'+esc(m.model_name||'')+
-        '</span> · '+esc(m.agent||'')+' · '+t.items.length+' 条</div>'+
+        '</span> · '+esc(agentLabel(m.agent))+' · '+t.items.length+' 条</div>'+
       t.items.map(x=>{
         const me=x.role==='user';
         const tools=(x.tools||[]).map(k=>'<div class="stool"><span class="stb">'+esc(k.name)+'</span>'+esc(String(k.arg||'').slice(0,400))+'</div>').join('');
-        return '<div class="bub '+(me?'me':'ai')+'"><div class="who">'+(me?'我':(m.agent||'agent'))+'</div>'+
+        return '<div class="bub '+(me?'me':'ai')+'"><div class="who">'+(me?'我':agentLabel(m.agent))+'</div>'+
                esc(x.text||'')+tools+'</div>';
       }).join('');
     box.scrollTop=box.scrollHeight;
@@ -305,7 +309,7 @@ async function chatPaint(){
   const ms=d.messages||[];
   box.innerHTML=ms.length?ms.map(m=>{
     const me=m.role==='user'; let fs=[]; try{fs=JSON.parse(m.files||'[]')}catch(e){}
-    return '<div class="bub '+(me?'me':'ai')+'"><div class="who">'+(me?'我':'agent')+' · '+esc((m.created||'').slice(5,16))+'</div>'+esc(m.text||'')+
+    return '<div class="bub '+(me?'me':'ai')+'"><div class="who">'+(me?'我':'智能体')+' · '+esc((m.created||'').slice(5,16))+'</div>'+esc(m.text||'')+
       (fs.length?'<div class="chips" style="margin-top:8px">'+fs.map(f=>'<span class="chip">'+esc(f.split('/').pop())+'</span>').join('')+'</div>':'')+'</div>';
   }).join(''):'<span class="note">还没有消息。</span>';
   box.scrollTop=box.scrollHeight;
@@ -377,7 +381,7 @@ function chalHint(rel){
   if(h===null) return;
   const u=prompt('目标地址（WEB 题填 http://…；没有就留空）：','');
   jpost('/api/pipe/hint',{name:rel.split('/').pop(), hint:h||'', url:(u||'').trim()}).then(d=>{
-    if(d&&d.ok){ toast('已写入题目.md，下一轮会带上'); chalReload(rel); }
+    if(d&&d.ok){ toast('已写入题目说明文件，下一轮会带上'); chalReload(rel); }
     else toast((d&&d.msg)||'写入失败');
   }).catch(e=>toast('写入失败：'+e));
 }
@@ -408,7 +412,7 @@ function viewAttach(){
       '<div class="attrow '+(c.rel===CTFSEL?'on':'')+'" onclick="chalPick(\''+encodeURIComponent(c.rel)+'\')">'+
       '<span class="mono" style="color:var(--t3);width:34px">'+esc(c.seq)+'</span>'+
       '<span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(c.title)+'</span>'+
-      (c.flag?'<span class="st ok">flag</span>':'')+
+      (c.flag?'<span class="st ok">已发现答案</span>':'')+
       '<span class="note" style="font-size:11px">'+esc(c.category||'')+'</span></div>').join('')+
     '</div></div>'+
    '<div id="cdetail"><div class="card"><div class="bd"><span class="note">选一道题。</span></div></div></div></div>';
@@ -444,12 +448,12 @@ function chalHtml(d){
     '<div class="hintbox">'+
       '<div class="row"><b style="font-size:12.5px">提示</b><span class="spacer"></span>'+
         '<button class="mini" onclick="chalHint(\''+encodeURIComponent(rel)+'\')">补提示 / 目标地址</button></div>'+
-      (d.hint?'<div class="hinttxt">'+esc(d.hint).replace(/\n/g,'<br>')+'</div>':'<div class="note">还没有提示。有线索就点右边写一句，下一轮 prompt 会先按它想。</div>')+
+      (d.hint?'<div class="hinttxt">'+esc(d.hint).replace(/\n/g,'<br>')+'</div>':'<div class="note">还没有提示。有线索就点右边写一句，下一轮 提示词会优先参考这条线索。</div>')+
       (d.url?'<div class="hinturl">目标地址 <a class="mono" href="'+esc(d.url)+'" target="_blank">'+esc(d.url)+'</a></div>':'')+
     '</div>'+
     '<div class="row"><span class="note mono" style="font-size:11.5px">'+esc(rel)+'</span><span class="spacer"></span>'+
-      (d.writeup_head?'<button class="mini" onclick="openPath(\''+encodeURIComponent(rel+'/writeup.md')+'\')">看 writeup</button>':'')+'</div>'+
-    '<div class="tablewrap"><table><thead><tr><th>附件</th><th>大小</th><th>来源</th><th>SHA256</th><th>操作</th></tr></thead><tbody>'+
+      (d.writeup_head?'<button class="mini" onclick="openPath(\''+encodeURIComponent(rel+'/writeup.md')+'\')">查看解题报告</button>':'')+'</div>'+
+    '<div class="tablewrap"><table><thead><tr><th>附件</th><th>大小</th><th>来源</th><th>文件校验值（SHA256）</th><th>操作</th></tr></thead><tbody>'+
      (files.length?files.map(f=>'<tr><td class="mono ellip" title="'+esc(f.name)+'">'+esc(f.name)+'</td>'+
       '<td class="num mono">'+fmtSize(f.size)+'</td><td class="note">'+esc(f.origin)+'</td>'+
       '<td class="mono" style="font-size:11px" title="'+esc(f.sha||'')+'">'+esc((f.sha||'').slice(0,16))+(f.sha?'…':'')+'</td>'+
@@ -463,7 +467,7 @@ function chalHtml(d){
       'ondrop="dropFiles(event)">把题目附件拖到这里，或点击选择（存到 files/_upload/）</div>'+
     '<input type="file" id="up" multiple style="display:none" onchange="upFiles(this,\''+encodeURIComponent(rel)+'\')">'+
     '<div class="card" style="box-shadow:none;background:var(--bg2)"><div class="hd"><h2>flag</h2><span class="spacer"></span>'+
-      (d.flag?badge('已登记 '+(d.flag_rec&&d.flag_rec.status||'found'),'ok'):badge('未登记',''))+'</div>'+
+      (d.flag?badge('已登记 · '+(({pending:'待验证',verified:'已验证',submitted:'已提交',rejected:'已驳回',found:'已发现'})[(d.flag_rec&&d.flag_rec.status)||'found']||'状态未知'),'ok'):badge('未登记',''))+'</div>'+
       '<div class="bd flagbox"><div class="flagline">'+
        '<input id="fv" value="'+esc(d.flag||'')+'" placeholder="flag{...} 或 bugku{...}" onfocus="this.select()" spellcheck="false">'+
        '<select id="fst">'+[['pending','待验证'],['verified','已验证'],['submitted','已提交'],['rejected','驳回']]
@@ -526,9 +530,9 @@ function viewBB(){
   return '<div class="card"><div class="hd"><h2>共享黑板</h2><span class="spacer"></span>'+
       '<span class="note mono" style="font-size:11px">'+esc(CTF.bbpath||'')+'</span>'+
       '<button class="mini" onclick="ctfReload()">刷新</button></div>'+
-    '<div class="bd"><div class="note">三张表就是 agent 的共用记忆：<b>facts</b> 跨题事实、<b>attempts</b> 试过什么、<b>solved</b> 已解与 flag。写进去的立刻被 <span class="mono">tools/blackboard.py</span> 读到。</div>'+
+    '<div class="bd"><div class="note">三张表就是 agent 的共用记忆：<b>事实记录</b>：跨题共享信息、<b>尝试记录</b>：已尝试的解题路线、<b>已解决记录</b>：已验证答案。写进去的立刻被 <span class="mono">tools/blackboard.py</span> 读到。</div>'+
     '<div class="row" style="margin-top:12px;flex-wrap:wrap">'+
-      '<select id="bkind"><option value="fact">事实 facts</option><option value="attempt">尝试 attempts</option><option value="solved">已解 solved</option></select>'+
+      '<select id="bkind"><option value="fact">事实记录</option><option value="attempt">尝试记录</option><option value="solved">已解决记录</option></select>'+
       '<input id="b1" placeholder="topic / rel / rel" style="min-width:210px;padding:7px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg2);color:var(--t0);font-size:12.5px">'+
       '<input id="b2" placeholder="内容（事实 / 假设 / flag）" style="flex:1;min-width:260px;padding:7px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg2);color:var(--t0);font-size:12.5px">'+
       '<input id="b3" placeholder="结果或来源（可选）" style="min-width:180px;padding:7px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg2);color:var(--t0);font-size:12.5px">'+
@@ -541,9 +545,9 @@ async function bbLoad(){
   const col=(title,rows,render,hint)=>'<div class="card"><div class="hd"><h2>'+title+'</h2><span class="spacer"></span><span class="note">'+rows.length+' 条</span></div>'+
     '<div class="bd" style="max-height:calc(100vh - 420px);overflow:auto">'+(rows.length?rows.map(render).join(''):'<div class="note" style="line-height:1.7"><b>暂无记录</b> · '+(hint||'这一列还空着')+'</div>')+'</div></div>';
   el.innerHTML='<div class="bbcols">'+
-    col('facts',d.facts||[],r=>'<div class="bbitem"><div class="k">'+esc(r.topic)+'</div><div>'+esc(r.fact)+'</div><div class="m">'+esc(r.source||'')+' · '+esc(r.created)+'</div></div>','<b>跨题事实</b>：环境结论、编码约定、账号口令这类「对后面所有题都有用」的信息。agent 用 <span class="mono">blackboard.py add-fact</span> 写入，这里就能看到；你写进这里，下一轮派单的 agent 也会读到。')+
-    col('attempts',d.attempts||[],r=>'<div class="bbitem"><div class="k">'+esc((r.rel||'').split('/').pop())+' · '+esc(r.worker||'')+'</div><div>'+esc(r.hypothesis)+'</div><div class="m">'+esc(r.result||'')+' · '+esc(r.created)+'</div></div>','<b>试过什么</b>：每条记「题目 / 谁 / 假设 / 结果」。作用是防止下一路 agent 重复同一条死路；派单前置会把这些自动塞进 prompt。')+
-    col('solved',d.solved||[],r=>'<div class="bbitem"><div class="k">'+esc((r.rel||'').split('/').pop())+'</div><div class="mono" style="font-size:12px">'+esc(r.flag)+'</div><div class="m">'+esc(r.worker||'')+' · '+esc(r.created)+'</div></div>','<b>已解与 flag</b>：登记为「已验证 / 已提交」的题目会落进这一列，同时写进题目的 <span class="mono">flag.txt</span>。派单时主控靠这张表跳过已解、只派未解。')+
+    col('跨题事实',d.facts||[],r=>'<div class="bbitem"><div class="k">'+esc(r.topic)+'</div><div>'+esc(r.fact)+'</div><div class="m">'+esc(r.source||'')+' · '+esc(r.created)+'</div></div>','<b>跨题事实</b>：环境结论、编码约定、账号口令这类「对后面所有题都有用」的信息。agent 用 <span class="mono">blackboard.py add-fact</span> 写入，这里就能看到；你写进这里，下一轮派单的 agent 也会读到。')+
+    col('解题尝试',d.attempts||[],r=>'<div class="bbitem"><div class="k">'+esc((r.rel||'').split('/').pop())+' · '+esc(r.worker||'')+'</div><div>'+esc(r.hypothesis)+'</div><div class="m">'+esc(r.result||'')+' · '+esc(r.created)+'</div></div>','<b>试过什么</b>：每条记「题目 / 谁 / 假设 / 结果」。作用是防止下一路 agent 重复同一条死路；派单前置会把这些自动塞进 提示词。')+
+    col('已解决题目',d.solved||[],r=>'<div class="bbitem"><div class="k">'+esc((r.rel||'').split('/').pop())+'</div><div class="mono" style="font-size:12px">'+esc(r.flag)+'</div><div class="m">'+esc(r.worker||'')+' · '+esc(r.created)+'</div></div>','<b>已解与 flag</b>：登记为「已验证 / 已提交」的题目会落进这一列，同时写进题目的 <span class="mono">flag.txt</span>。派单时主控靠这张表跳过已解、只派未解。')+
     '</div>';
 }
 async function bbAdd(){
