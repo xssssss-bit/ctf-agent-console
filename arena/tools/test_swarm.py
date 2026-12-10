@@ -38,7 +38,7 @@ class SwarmTests(unittest.TestCase):
 
         def verifier_runner(agent, prompt, model, timeout, session):
             calls["verifier"] += 1
-            return None, "VERDICT: VERIFIED\\nindependent reproduction", session
+            return None, "VERDICT: VERIFIED\nindependent reproduction", session
 
         runner.verifier_runner = verifier_runner
         result = run_swarm("reserved-verifier", "ctf-misc", "ordinary misc task",
