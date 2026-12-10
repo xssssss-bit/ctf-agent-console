@@ -82,6 +82,17 @@ CREATE TABLE IF NOT EXISTS swarm_tasks (
 );
 CREATE INDEX IF NOT EXISTS idx_swarm_tasks_ready
     ON swarm_tasks(status, available_at, lease_until);
+
+CREATE TABLE IF NOT EXISTS swarm_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    rel TEXT NOT NULL,
+    sender TEXT NOT NULL,
+    recipient TEXT NOT NULL DEFAULT '*',
+    kind TEXT NOT NULL DEFAULT 'update',
+    body TEXT NOT NULL,
+    created REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_swarm_messages_rel_id ON swarm_messages(rel, id);
 """
 
 # 同类题之间共享的事实最多注入这么多条，防止 prompt 无限膨胀
