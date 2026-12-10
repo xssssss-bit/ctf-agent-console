@@ -432,9 +432,14 @@ class PipelineQueueSafetyTests(unittest.TestCase):
     def test_crypto_key_extensions_and_attachment_urls_do_not_force_web(self):
         self.assertEqual(pipeline.classify("challenge private.pem")[0], "ctf-crypto")
         self.assertEqual(pipeline.classify("challenge secret.enc")[0], "ctf-crypto")
-        self.assertNotEqual(
-            pipeline.classify("challenge README.txt", "Reference docs: https://example.com/help")[0],
-            "ctf-web")
+        rel = "challenges/inbox/readme-link"
+        task_dir = os.path.join(self.root, *rel.split("/"))
+        os.makedirs(os.path.join(task_dir, "files"), exist_ok=True)
+        with open(os.path.join(task_dir, "题目.md"), "w", encoding="utf-8") as fh:
+            fh.write("# challenge\\n")
+        with open(os.path.join(task_dir, "files", "README.txt"), "w", encoding="utf-8") as fh:
+            fh.write("Reference docs: https://example.com/help")
+        self.assertNotEqual(pipeline._classify_challenge(self.root, rel, "challenge")[0], "ctf-web")
 
     def test_explicit_target_url_in_statement_still_routes_web(self):
         rel = "challenges/inbox/explicit-web"
