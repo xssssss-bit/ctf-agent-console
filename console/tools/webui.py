@@ -1831,14 +1831,15 @@ const PAGEMETA={
  chat:["对话","直接和现场里的 OpenCode agent 说话：选会话、选 agent 与模型、带附件发问，输出实时回流。"],
  attach:["题目与附件","73 道题与每题附件：SHA256、落盘位置、上传入口，以及这道题对应的 flag 登记。"],
  bb:["共享黑板","facts / attempts / solved 三张表，就是 agent 的共用记忆。在这里写入，下一轮派单立刻生效。"],
+ swarm:["蜂群指挥中心","多模型协作队列、Agent 交接消息、验证与 Rescue 过程的只读监控。"],
  roles:["角色与权限","四个角色：三个生产者 + 一个独立验收者，写权限互不重叠。"],
  runs:["任务板","每一次真实运行的 run_id、起止时间、状态与日志路径。"],
  evidence:["证据","逐条回查产物：每条结论指向哪个文件哪一行。"],
  console:["执行","一键派单，agent 输出直接进终端。"],
  settings:["设置","模型、Key 与工程路径。"]};
-const NAVGROUP={dashboard:"总览",flow:"CTF 工作台",experts:"CTF 工作台",pipe:"CTF 工作台",chat:"CTF 工作台",attach:"CTF 工作台",bb:"CTF 工作台",
+const NAVGROUP={dashboard:"总览",flow:"CTF 工作台",experts:"CTF 工作台",pipe:"CTF 工作台",chat:"CTF 工作台",attach:"CTF 工作台",bb:"CTF 工作台",swarm:"CTF 工作台",
   roles:"考核工程（演示）",runs:"考核工程（演示）",evidence:"考核工程（演示）",console:"考核工程（演示）",settings:"配置"};
-const NAVORDER=["dashboard","flow","experts","pipe","chat","attach","bb","roles","runs","evidence","console","settings"];
+const NAVORDER=["dashboard","flow","experts","pipe","chat","attach","bb","swarm","roles","runs","evidence","console","settings"];
 function renderNav(){
   const items=NAV.slice().sort((a,b)=>{
     const ia=NAVORDER.indexOf(a[0]), ib=NAVORDER.indexOf(b[0]);
