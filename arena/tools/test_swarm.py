@@ -134,7 +134,7 @@ class SwarmTests(unittest.TestCase):
 
     def test_failed_route_is_suppressed_on_retry(self):
         primary, secondary, routed = route_experts(
-            "ctf-web", "FAILED_ROUTE: ctf-crypto\\nRSA ciphertext and PEM public key"
+            "ctf-web", "FAILED_ROUTE: ctf-crypto\nRSA ciphertext and PEM public key"
         )
         self.assertNotIn("ctf-crypto", routed)
         self.assertEqual(primary, "ctf-web")
@@ -155,13 +155,14 @@ class SwarmTests(unittest.TestCase):
                 return "flag{rescued}", "independent rescue evidence", session
             if "[ROLE: VERIFIER]" in prompt:
                 calls.append("verifier")
-                return None, "VERDICT: VERIFIED\\nreproduced", session
+                return None, "VERDICT: VERIFIED\nreproduced", session
             return None, "unknown", session
 
         result = run_swarm("challenge-rescue", "ctf-misc", "plain attachment",
                            "test/model", 30, runner)
         self.assertTrue(result.verified)
         self.assertEqual(result.flag, "flag{rescued}")
+        self.assertEqual(result.failed_agents, ("ctf-misc",))
         self.assertEqual(result.roles_run, ("recon", "solver", "solver-alt", "rescue", "verifier"))
         self.assertEqual(calls.count("rescue"), 1)
         self.assertEqual(calls.count("verifier"), 1)
