@@ -1964,10 +1964,19 @@ function swarmRender(){
     '<td><span class="st '+(x.status==="running"?"running":x.status==="done"?"done":x.status==="dead"?"failed":"")+'">'+esc(x.status)+'</span></td>'+
     '<td class="num mono">'+esc(x.attempts)+' / '+esc(x.max_attempts)+'</td>'+
     '<td class="mono">'+esc(x.updated||"—")+'</td><td class="note">'+esc(x.last_error||"—")+'</td></tr>').join("");
+
+  const roleDefs=[["总指挥","ctf-commander",50,12],["侦察专家","recon",18,42],["Web 专家","web",34,78],["Crypto 专家","crypto",50,88],["Pwn 专家","pwn",66,78],["Reverse 专家","reverse",82,42],["Misc 专家","misc",50,52],["独立验证","verifier",50,25],["救援专家","rescue",82,12]];
+  const recentRoles=new Set(messages.slice(0,30).flatMap(m=>[String(m.sender||"").toLowerCase(),String(m.recipient||"").toLowerCase()]));
+  const nodes=roleDefs.map(([label,key,x,y])=>({label,x,y,active:Array.from(recentRoles).some(v=>v===key||v.includes(key)||key.includes(v))}));
+  const edges=[[0,1],[0,7],[1,2],[1,3],[1,4],[1,5],[1,6],[6,7],[7,8]];
+  const topology='<div class="card swarm-topology"><div class="hd"><h2>蜂群协作拓扑</h2><span class="spacer"></span><span class="note">近期消息活跃度 · 非进程心跳</span></div><div class="bd"><div class="swarm-map"><svg viewBox="0 0 100 100" preserveAspectRatio="none">'+edges.map(([a,b])=>'<line x1="'+nodes[a].x+'" y1="'+nodes[a].y+'" x2="'+nodes[b].x+'" y2="'+nodes[b].y+'" />').join("")+'</svg>'+nodes.map(n=>'<div class="swarm-node '+(n.active?"active":"")+'" style="left:'+n.x+'%;top:'+n.y+'%"><i></i><b>'+n.label+'</b><small>'+(n.active?"近期有消息":"等待消息")+'</small></div>').join("")+'</div><div class="note">角色节点是逻辑协作视图；真实运行状态以任务队列为准。无消息不代表 Agent 进程已停止。</div></div></div>';
+  const uv=USAGE&&USAGE.view?USAGE.view:null, ub=uv&&uv.block?uv.block:{};
+  const costCard='<div class="card"><div class="hd"><h2>模型用量速览</h2><span class="spacer"></span><a href="#/usage">完整用量与费用</a></div><div class="bd"><div class="stats"><div class="stat"><div class="k">控制台 Token</div><div class="v">'+(uv?tu(ub.total||0):"—")+'</div></div><div class="stat"><div class="k">估算费用</div><div class="v">'+(uv?money(ub.est||0):"—")+'</div></div><div class="stat"><div class="k">会话数</div><div class="v">'+(uv?(ub.sessions||0):"—")+'</div></div></div><div class="note">'+(uv?"费用按本地价目表估算，实际账单以服务商为准。":"用量尚未加载，可打开用量页查看。")+'</div></div></div>';
   const msgs=messages.slice(0,40).map(x=>'<div class="swarm-msg"><div class="swarm-msghead"><b>'+esc(x.sender)+' → '+esc(x.recipient||"全体")+'</b>'+
     '<span class="tag">'+esc(x.kind)+'</span><span class="spacer"></span><span class="note mono">'+esc(x.created||"")+'</span></div>'+
     '<div class="swarm-msgbody">'+esc(x.body||"")+'</div><div class="note mono">'+esc(x.rel||"")+'</div></div>').join("");
   root.innerHTML=
+    topology+costCard+
     '<div class="stats">'+
       '<div class="stat"><div class="k">等待调度</div><div class="v">'+(c.queued||0)+'</div><div class="hint">等待专家认领</div></div>'+
       '<div class="stat"><div class="k">正在执行</div><div class="v">'+(c.running||0)+'</div><div class="hint">当前运行中的任务</div></div>'+
@@ -1991,6 +2000,7 @@ async function swarmLoad(silent){
   try{
     const d=await jget("/api/swarm/state"+(relValue?"?rel="+encodeURIComponent(relValue):""));
     SWARM_DATA=d; swarmRender();
+    if(!USAGE || Date.now()-USAGE_AT>30000) loadUsage(true);
     const stamp=$("swarm-updated"); if(stamp)stamp.textContent="最近刷新："+new Date().toLocaleTimeString("zh-CN",{hour12:false});
   }catch(e){
     if(root)root.innerHTML='<div class="empty">读取蜂群状态失败：'+esc(e.message)+'</div>';
@@ -1998,9 +2008,24 @@ async function swarmLoad(silent){
   }
 }
 function swarmToggleExceptions(){SWARM_EXCEPTIONS_ONLY=!SWARM_EXCEPTIONS_ONLY;swarmRender();}
+
+function swarmTopologyCss(){
+ return '<style>'+
+ '.swarm-map{height:310px;position:relative;overflow:hidden;border-radius:14px;background:radial-gradient(ellipse at center,rgba(111,96,220,.12),rgba(8,13,25,.08) 70%);border:1px solid rgba(180,190,255,.10)}'+
+ '.swarm-map svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}'+
+ '.swarm-map line{stroke:rgba(151,143,255,.38);stroke-width:.45;stroke-dasharray:1.3 1.1;vector-effect:non-scaling-stroke}'+
+ '.swarm-node{position:absolute;transform:translate(-50%,-50%);min-width:90px;padding:9px 10px;border:1px solid rgba(195,190,255,.20);border-radius:12px;background:rgba(25,31,49,.84);backdrop-filter:blur(14px);box-shadow:0 8px 26px rgba(0,0,0,.20);display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}'+
+ '.swarm-node b{font-size:11px;color:var(--t1)}.swarm-node small{font-size:9px;color:var(--t2)}'+
+ '.swarm-node i{width:7px;height:7px;border-radius:50%;background:#7c8296;box-shadow:0 0 0 3px rgba(124,130,150,.12)}'+
+ '.swarm-node.active{border-color:rgba(117,213,180,.55);box-shadow:0 0 22px -10px rgba(75,220,170,.65),0 8px 26px rgba(0,0,0,.20)}'+
+ '.swarm-node.active i{background:#63d6a8;box-shadow:0 0 0 3px rgba(99,214,168,.16),0 0 12px #63d6a8}'+
+ '.swarm-topology .bd{padding-top:8px}'+
+ '@media(max-width:700px){.swarm-map{height:260px}.swarm-node{min-width:65px;padding:7px 5px}.swarm-node b{font-size:9px}.swarm-node small{font-size:8px}}'+
+ '</style>';
+}
 function viewSwarm(){
   setTimeout(()=>swarmLoad(true),0);
-  return '<div class="card"><div class="bd"><div class="row">'+
+  return swarmTopologyCss()+'<div class="card"><div class="bd"><div class="row">'+
     '<label for="swarm-rel">题目范围</label><input id="swarm-rel" placeholder="留空查看全部；也可输入题目相对路径或 task_id" style="flex:1;min-width:220px">'+
     '<button class="primary" onclick="swarmLoad(false)">应用筛选</button><span class="note" id="swarm-updated">等待刷新</span></div>'+
     '<div class="note" style="margin-top:8px">只读监控：本页不会启动 Agent、访问比赛平台或提交 Flag。</div></div></div>'+
@@ -2383,7 +2408,7 @@ function money(n){n=n||0;return "¥"+n.toFixed(4);}
 function loadUsage(force){
   const usc=(USAGE&&USAGE.view&&USAGE.view.scope)||"console";
   jget("/api/usage?scope="+encodeURIComponent(usc)+(force?"&force=1":"")).then(d=>{
-    if(d&&d.ok){USAGE=d;USAGE_AT=Date.now();if(CTPAGE==="usage")render();}
+    if(d&&d.ok){USAGE=d;USAGE_AT=Date.now();if(CTPAGE==="usage")render();else if(CTPAGE==="swarm")swarmRender();}
     else if(d) toast(d.msg||"读不到用量",1);
   });
 }
