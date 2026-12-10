@@ -1117,13 +1117,27 @@ def _worker(root, generation=None):
                 board.refresh_task_payload(str(row["rel"]), payload, max_attempts=3)
             else:
                 board.enqueue_task(str(row["rel"]), str(row["rel"]), payload, max_attempts=3)
-            claim = board.claim_task(owner, lease_seconds=3600, scope=str(row["rel"]))
+            claim = board.claim_task(owner, lease_seconds=90, scope=str(row["rel"]))
             if claim is None:
                 with db_session() as c:
                     c.execute("UPDATE queue SET status='failed', finished=?, note=? WHERE id=?",
                               (now(), "蜂群任务未能认领；为避免重复执行已停止", row["id"]))
                 continue
-            run_one(root, row)
+            lease_stop = threading.Event()
+            def _renew_lease():
+                while not lease_stop.wait(20):
+                    try:
+                        if not board.renew_task_lease(str(row["rel"]), owner, lease_seconds=90):
+                            return
+                    except Exception:
+                        return
+            lease_thread = threading.Thread(target=_renew_lease, name="pipe-lease", daemon=True)
+            lease_thread.start()
+            try:
+                run_one(root, row)
+            finally:
+                lease_stop.set()
+                lease_thread.join(timeout=2)
         except Exception as e:
             try:
                 if board is not None:
@@ -1160,18 +1174,46 @@ def start(root, slots=3):
 
 
 def rescue(root):
-    """安全优先：不再无条件复位 running。
-
-    该队列表没有可靠的跨进程 worker lease/子进程身份凭据；仅凭本实例
-    PIPE['running']==0 无法证明其他控制台实例的 worker 已退出。自动复位
-    会造成同题双跑和重复计费，因此 fail closed，遗留任务交由人工确认。
-    """
+    """Recover only tasks whose durable blackboard lease has expired."""
     con = db()
     try:
-        row = con.execute("SELECT COUNT(*) AS n FROM queue WHERE status='running'").fetchone()
-        return 0
+        rows = [dict(r) for r in con.execute(
+            "SELECT id,rel,attempts,max_attempts FROM queue WHERE status='running'")]
     finally:
         con.close()
+    if not rows:
+        return 0
+    try:
+        board = _swarm_blackboard(root)
+    except Exception:
+        return 0
+    recovered = 0
+    for row in rows:
+        task = board.task_status(str(row["rel"]))
+        if not task:
+            continue
+        if task.get("status") == "running":
+            if float(task.get("lease_until") or 0) > time.time():
+                continue
+            try:
+                board.recover_expired_task(str(row["rel"]))
+            except Exception:
+                continue
+            task = board.task_status(str(row["rel"])) or {}
+        if task.get("status") == "queued":
+            status = "queued" if int(row["attempts"]) < int(row["max_attempts"]) else "failed"
+            note = "检测到工作进程租约过期，已安全恢复到队列" if status == "queued" else "工作进程租约过期且重试次数耗尽"
+        elif task.get("status") in ("dead", "done"):
+            status = "failed"
+            note = "工作进程已退出；蜂群任务为终态，请人工检查后重新排队"
+        else:
+            continue
+        with db_session() as c:
+            cur = c.execute(
+                "UPDATE queue SET status=?,finished=?,note=? WHERE id=? AND status='running'",
+                (status, now(), note, row["id"]))
+            recovered += cur.rowcount
+    return recovered
 
 
 def reconcile(root):
