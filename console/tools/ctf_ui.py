@@ -592,25 +592,30 @@ CSS += r"""
 """
 JS += r"""
 function viewSwarm(){
-  return '<div class="card"><div class="hd"><div><h2>蜂群指挥中心</h2><div class="note">任务队列 · Agent 交接 · 独立验证 · Rescue 复盘</div></div><span class="spacer"></span><input id="swarmRel" class="swarm-filter" placeholder="按题目路径过滤（可留空）"><button class="primary mini" onclick="swarmLoad()">刷新</button></div><div class="bd"><div class="note">只读监控面板，不会启动扫描或提交 Flag。队列数据来自本机 .cf_blackboard.db。</div></div></div><div id="swarmBody" style="margin-top:14px"><div class="card"><div class="swarm-empty">正在读取蜂群状态…</div></div></div>';
+  return '<div class="card"><div class="hd"><div><h2>蜂群指挥中心</h2><div class="note">任务调度 · 智能体协作 · 独立验证 · 失败复盘</div></div><span class="spacer"></span><input id="swarmRel" class="swarm-filter" placeholder="输入题目路径筛选（可留空）"><button class="primary mini" onclick="swarmLoad()">刷新数据</button></div><div class="bd"><div class="note">只读监控面板：不会启动扫描、运行智能体或提交 Flag。队列数据来自本机蜂群数据库。</div></div></div><div id="swarmBody" style="margin-top:14px"><div class="card"><div class="swarm-empty">正在读取蜂群运行状态…</div></div></div>';
 }
 async function swarmLoad(){
   const el=document.getElementById('swarmBody'); if(!el)return;
   const relv=(document.getElementById('swarmRel')?.value||'').trim();
   let d;
   try{d=await jget('/api/swarm/state'+(relv?'?rel='+encodeURIComponent(relv):''));}
-  catch(e){el.innerHTML='<div class="card"><div class="bd">读取失败：'+esc(e)+'</div></div>';return;}
+  catch(e){el.innerHTML='<div class="card"><div class="bd">读取数据失败：'+esc(e)+'</div></div>';return;}
   const counts=d.counts||{};
   const stat=(k,label)=>'<div class="swarm-stat"><div class="note">'+label+'</div><div class="n">'+Number(counts[k]||0)+'</div></div>';
-  const status=s=>'<span class="st '+esc(s||'')+'">'+esc(s||'unknown')+'</span>';
+  const statusNames={queued:'排队中',running:'运行中',done:'已完成',dead:'失败终止',unknown:'未知状态'};
+  const roleNames={recon:'信息侦察',solver:'解题分析',verifier:'结果验证',rescue:'失败救援',commander:'总指挥'};
+  const kindNames={recon:'侦察线索',handoff:'任务交接',solver:'解题结果',verification:'验证结果',rescue:'救援记录',note:'协作备注'};
+  const status=s=>'<span class="st '+esc(s||'')+'" title="内部状态：'+esc(s||'unknown')+'">'+esc(statusNames[s]||s||'未知状态')+'</span>';
+  const role=s=>roleNames[String(s||'').toLowerCase()]||s||'未知角色';
+  const kind=s=>kindNames[String(s||'').toLowerCase()]||s||'协作消息';
   const tasks=d.tasks||[], msgs=d.messages||[];
-  const taskRows=tasks.length?tasks.map(t=>'<tr><td class="mono">'+esc(t.task_id)+'</td><td>'+esc(t.scope)+'</td><td>'+status(t.status)+'</td><td class="mono">'+esc(t.attempts)+' / '+esc(t.max_attempts)+'</td><td>'+esc(t.owner||'—')+'</td><td>'+esc(t.last_error||'—')+'</td></tr>').join(''):'<tr><td colspan="6"><div class="swarm-empty">暂无持久化任务。启动 monitor 并投递授权题目后，这里会出现队列。</div></td></tr>';
-  const messageRows=msgs.length?msgs.map(m=>'<div class="swarm-msg"><div class="meta">#'+esc(m.id)+' · '+esc(m.rel)+' · '+esc(m.kind)+' · '+esc(m.sender)+' → '+esc(m.recipient)+' · '+esc(new Date(Number(m.created)*1000).toLocaleString())+'</div><div>'+esc(m.body)+'</div></div>').join(''):'<div class="swarm-empty">暂无 Agent 交接消息。</div>';
+  const taskRows=tasks.length?tasks.map(t=>'<tr><td class="mono" title="'+esc(t.task_id)+'">'+esc(t.task_id)+'</td><td>'+esc(t.scope)+'</td><td>'+status(t.status)+'</td><td class="mono">'+esc(t.attempts)+' / '+esc(t.max_attempts)+'</td><td title="'+esc(t.owner||'')+'">'+esc(t.owner||'—')+'</td><td>'+esc(t.last_error||'—')+'</td></tr>').join(''):'<tr><td colspan="6"><div class="swarm-empty">当前没有持久化任务。启动蜂群调度器，并投递授权范围内的题目后，任务会显示在这里。</div></td></tr>';
+  const messageRows=msgs.length?msgs.map(m=>'<div class="swarm-msg"><div class="meta">消息 #'+esc(m.id)+' · 题目：'+esc(m.rel)+' · '+esc(kind(m.kind))+' · '+esc(role(m.sender))+' → '+esc(role(m.recipient))+' · '+esc(new Date(Number(m.created)*1000).toLocaleString('zh-CN',{hour12:false}))+'</div><div>'+esc(m.body)+'</div></div>').join(''):'<div class="swarm-empty">暂时没有智能体协作消息。</div>';
   const err=d.db_error?'<div class="note" style="color:var(--danger)">数据库读取提示：'+esc(d.db_error)+'</div>':'';
-  el.innerHTML='<div class="swarm-grid">'+stat('queued','排队中')+stat('running','运行中')+stat('done','已完成')+stat('dead','失败终止')+'</div>'+
-    '<div class="swarm-columns"><div class="card"><div class="hd"><h2>持久化任务队列</h2><span class="spacer"></span><span class="note">'+tasks.length+' 条</span></div><div class="bd" style="overflow:auto"><table class="swarm-table"><thead><tr><th>Task</th><th>Scope</th><th>状态</th><th>尝试</th><th>租约持有者</th><th>最近错误</th></tr></thead><tbody>'+taskRows+'</tbody></table>'+err+'</div></div>'+
-    '<div class="card"><div class="hd"><h2>Agent 协作消息</h2><span class="spacer"></span><span class="note">'+msgs.length+' 条最近消息</span></div><div class="bd" style="max-height:650px;overflow:auto">'+messageRows+'</div></div></div>'+
-    '<div class="note" style="margin-top:10px">数据库：'+esc(d.db_path||'未定位')+' · '+(d.db_exists?'已连接':'尚未生成')+' · 累计消息 '+Number(d.message_count||0)+'</div>';
+  el.innerHTML='<div class="swarm-grid">'+stat('queued','等待调度')+stat('running','正在执行')+stat('done','已完成')+stat('dead','失败终止')+'</div>'+
+    '<div class="swarm-columns"><div class="card"><div class="hd"><h2>任务队列</h2><span class="spacer"></span><span class="note">共 '+tasks.length+' 条</span></div><div class="bd" style="overflow:auto"><table class="swarm-table"><thead><tr><th>任务编号</th><th>题目范围</th><th>当前状态</th><th>已尝试 / 上限</th><th>执行进程</th><th>最近错误</th></tr></thead><tbody>'+taskRows+'</tbody></table>'+err+'</div></div>'+
+    '<div class="card"><div class="hd"><h2>智能体协作记录</h2><span class="spacer"></span><span class="note">最近 '+msgs.length+' 条</span></div><div class="bd" style="max-height:650px;overflow:auto">'+messageRows+'</div></div></div>'+
+    '<div class="note" style="margin-top:10px">数据库位置：'+esc(d.db_path||'未定位')+' · '+(d.db_exists?'连接正常':'尚未生成')+' · 累计协作消息 '+Number(d.message_count||0)+'</div>';
 }
 Object.assign(ROUTES,{swarm:["蜂群指挥中心","/swarm",viewSwarm]});
 let _swarmTimer=null;
