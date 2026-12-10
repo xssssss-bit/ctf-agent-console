@@ -102,5 +102,44 @@ class PipelineQueueSafetyTests(unittest.TestCase):
         self.assertEqual(task["scope"], rel)
 
 
+    def test_pipeline_invokes_real_swarm_orchestrator_and_records_agents(self):
+        from unittest.mock import patch
+
+        rel = "challenges/inbox/swarm-web"
+        task_dir = os.path.join(self.root, *rel.split("/"))
+        os.makedirs(os.path.join(task_dir, "files"), exist_ok=True)
+        with open(os.path.join(task_dir, "题目.md"), "w", encoding="utf-8") as fh:
+            fh.write("# Web challenge\n\n## 目标地址\nhttps://authorized.example.test\n")
+        pipeline._register(self.root, rel, "swarm-web", "swarm-web")
+        with pipeline.db() as con:
+            row = dict(con.execute("SELECT * FROM queue WHERE rel=?", (rel,)).fetchone())
+
+        def fake_run(_root, role_row, role_log, timeout=900, prompt_text=None, model_override=None):
+            prompt = prompt_text or ""
+            if "[ROLE: VERIFIER]" in prompt:
+                output = "VERDICT: VERIFIED\n独立复核通过。"
+            elif "[ROLE: RECON]" in prompt:
+                output = "RECON_REPORT\n目标是题目明确给出的授权 Web 靶场。"
+            else:
+                output = "FLAG: flag{swarm_pipeline_test}"
+            os.makedirs(os.path.dirname(role_log), exist_ok=True)
+            with open(role_log, "w", encoding="utf-8") as fh:
+                fh.write(prompt + "\n---\n" + output)
+            return 0, 0.01
+
+        log_path = os.path.join(self.root, "logs", "pipe", "swarm-web.log")
+        with patch.object(pipeline, "_run_opencode", side_effect=fake_run):
+            result, candidate, transcript, board = pipeline._run_dactf_swarm(
+                self.root, row, log_path)
+
+        self.assertTrue(result.verified)
+        self.assertEqual(candidate, "flag{swarm_pipeline_test}")
+        self.assertIn("VERDICT: VERIFIED", transcript)
+        agents = board.agents_for_task(rel)
+        self.assertTrue(any(a["role"].startswith("recon/") for a in agents))
+        self.assertTrue(any(a["role"].startswith("solver/") for a in agents))
+        self.assertTrue(any(a["role"].startswith("verifier/") for a in agents))
+
+
 if __name__ == "__main__":
     unittest.main()
