@@ -639,7 +639,7 @@ def solve_one(events_id: str, task: dict, tok: str, st: dict, opts) -> dict:
 
     # 长驻 worker：同一分类反复投进同一个会话，上下文里累积这一类题的
     # 解法习惯与已排除的死路。换 session id 就等于换一个新人重新开始。
-    worker = WORKER_SESSION.get(cat)
+    worker = "DACTF/per-challenge-role-sessions"
     brief = None
     if BLACKBOARD:
         try:
