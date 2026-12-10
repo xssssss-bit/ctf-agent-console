@@ -19,4 +19,4 @@ jobs:
       - name: Compile arena tools
         run: python -m compileall -q arena/tools
       - name: Run swarm unit tests
-        run: python -m unittest discover -s arena/tools -p "test_swarm.py" -v
+        run: python -m unittest discover -s arena/tools -p "test_*.py" -v
