@@ -350,6 +350,24 @@ class Blackboard:
                 self._conn.rollback()
                 raise
 
+    def recover_expired_task(self, task_id: str) -> str | None:
+        """Release an expired lease without consuming an extra attempt."""
+        now = time.time()
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT attempts,max_attempts FROM swarm_tasks "
+                "WHERE task_id=? AND status='running' AND lease_until<=?",
+                (str(task_id), now)).fetchone()
+            if row is None:
+                return None
+            status = "dead" if row["attempts"] >= row["max_attempts"] else "queued"
+            cur = self._conn.execute(
+                "UPDATE swarm_tasks SET status=?,owner='',lease_until=0,updated=? "
+                "WHERE task_id=? AND status='running' AND lease_until<=?",
+                (status, now, str(task_id), now))
+            self._conn.commit()
+            return status if cur.rowcount == 1 else None
+
     def renew_task_lease(self, task_id: str, owner: str,
                          lease_seconds: int = 90) -> bool:
         """Extend a live task lease; a crashed worker becomes reclaimable quickly."""
