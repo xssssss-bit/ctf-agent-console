@@ -173,6 +173,91 @@ th{background:rgba(10,11,18,.5) !important}
 }
 .mini.del{color:#FFB7B1;background:rgba(255,123,114,.14);border-color:rgba(255,123,114,.28);margin-left:auto}
 .mini.del:hover{background:rgba(255,123,114,.24);color:#FFD7D3}
+
+/* ===== lg-skin v4：全局暗色液态玻璃；保留原有布局与信息结构 ===== */
+html[data-theme="dark"] body{
+  background:
+    radial-gradient(900px 520px at 8% -8%,rgba(99,82,190,.22),transparent 62%),
+    radial-gradient(760px 520px at 96% 12%,rgba(45,104,164,.16),transparent 58%),
+    linear-gradient(145deg,#0b0e17 0%,#111725 52%,#0b111c 100%);
+}
+html[data-theme="dark"] .sider{
+  background:rgba(13,17,28,.72) !important;
+  border-right:1px solid rgba(255,255,255,.10) !important;
+  backdrop-filter:blur(24px) saturate(145%);
+  -webkit-backdrop-filter:blur(24px) saturate(145%);
+}
+html[data-theme="dark"] .header{
+  background:rgba(17,22,35,.66) !important;
+  border-bottom:1px solid rgba(255,255,255,.09) !important;
+  backdrop-filter:blur(22px) saturate(140%);
+  -webkit-backdrop-filter:blur(22px) saturate(140%);
+}
+html[data-theme="dark"] .card,
+html[data-theme="dark"] .stat,
+html[data-theme="dark"] .role,
+html[data-theme="dark"] .act,
+html[data-theme="dark"] .pitem,
+html[data-theme="dark"] .pstat,
+html[data-theme="dark"] .pipebox,
+html[data-theme="dark"] .fstage,
+html[data-theme="dark"] .kb,
+html[data-theme="dark"] .ssbox{
+  background:linear-gradient(145deg,rgba(35,42,62,.72),rgba(18,24,38,.76)) !important;
+  border:1px solid rgba(210,220,255,.13) !important;
+  backdrop-filter:blur(18px) saturate(135%);
+  -webkit-backdrop-filter:blur(18px) saturate(135%);
+}
+html[data-theme="dark"] .card .hd,
+html[data-theme="dark"] .card .bd{
+  background:transparent;
+}
+html[data-theme="dark"] .nav a{
+  border:1px solid transparent;
+  transition:background .18s ease,border-color .18s ease,transform .18s ease;
+}
+html[data-theme="dark"] .nav a:hover{
+  background:rgba(255,255,255,.065) !important;
+  border-color:rgba(255,255,255,.08);
+}
+html[data-theme="dark"] .nav a.on{
+  background:linear-gradient(100deg,rgba(124,107,255,.25),rgba(91,142,255,.10)) !important;
+  border-color:rgba(154,143,255,.25);
+  box-shadow:inset 2px 0 0 #9b8cff,0 0 22px -12px rgba(139,121,255,.8);
+}
+html[data-theme="dark"] .stat .ico,
+html[data-theme="dark"] .role .av{
+  background:rgba(124,107,255,.18) !important;
+  border:1px solid rgba(167,153,255,.18);
+  color:#c8bdff;
+}
+html[data-theme="dark"] button{
+  background:rgba(255,255,255,.055);
+  border-color:rgba(255,255,255,.13);
+  border-radius:10px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.09);
+}
+html[data-theme="dark"] button.primary{
+  background:linear-gradient(115deg,#7567e8,#4f83d9);
+  border-color:rgba(184,174,255,.42);
+  box-shadow:0 8px 24px -14px rgba(124,107,255,.9),inset 0 1px 0 rgba(255,255,255,.25);
+}
+html[data-theme="dark"] .swarm-msg{
+  padding:12px 14px;margin:0 0 10px;border-radius:12px;
+  border:1px solid rgba(255,255,255,.09);
+  background:rgba(255,255,255,.035);
+}
+html[data-theme="dark"] .swarm-msghead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+html[data-theme="dark"] .swarm-msgbody{
+  margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere;
+  color:var(--t1);font-size:12.5px;line-height:1.7;
+}
+@media(prefers-reduced-motion:reduce){
+  html[data-theme="dark"] *,html[data-theme="dark"] *::before,html[data-theme="dark"] *::after{
+    animation-duration:.01ms !important;transition-duration:.01ms !important;
+  }
+}
+
 </style>
 """
 
