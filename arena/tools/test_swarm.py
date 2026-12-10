@@ -2,7 +2,7 @@
 """Unit tests for the DACTF coordinator; no network or model calls."""
 import unittest
 
-from swarm import run_swarm, session_id, route_experts, extract_evidence, build_task_graph, ready_task_ids, pretest_candidate_hint, adaptive_solver_count
+from swarm import run_swarm, session_id, route_experts, extract_evidence, build_task_graph, ready_task_ids, pretest_candidate_hint, adaptive_solver_count, SwarmResult, verified_submission_candidate
 
 
 class SwarmTests(unittest.TestCase):
@@ -226,6 +226,16 @@ class SwarmTests(unittest.TestCase):
         self.assertIn("flag{candidate}", hint)
         self.assertIsNone(pretest_candidate_hint(None))
         self.assertIsNone(pretest_candidate_hint(""))
+
+
+
+    def test_submission_gate_rejects_unverified_candidate(self):
+        unverified = SwarmResult("flag{guess}", "", None, False, ())
+        verified = SwarmResult("flag{confirmed}", "", None, True, ())
+        empty_verified = SwarmResult(None, "", None, True, ())
+        self.assertIsNone(verified_submission_candidate(unverified))
+        self.assertEqual(verified_submission_candidate(verified), "flag{confirmed}")
+        self.assertIsNone(verified_submission_candidate(empty_verified))
 
 
 
