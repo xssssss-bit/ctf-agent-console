@@ -132,8 +132,9 @@ def route_experts(category: str, prompt: str) -> tuple[str, str, tuple[str, ...]
     if secondary is None:
         # Never dispatch a random specialist without evidence; stay in-domain.
         secondary = base if base in available and base != primary else primary
+    tertiary = next((d for d in ranked if d not in (primary, secondary) and scores[d] >= 2), None)
     ordered = []
-    for domain in (primary, secondary):
+    for domain in (primary, secondary, tertiary):
         expert = _AGENT_FOR[domain]
         if expert not in ordered:
             ordered.append(expert)
@@ -166,6 +167,20 @@ def extract_evidence(transcript: str) -> tuple[dict, ...]:
                       "confidence": float(confidence) if confidence else 0.5})
     return tuple(found[:40])
 
+
+
+
+def adaptive_solver_count(prompt: str, configured_max: int = 3) -> int:
+    """Use two solve paths normally; fan out to three only for hard/multi-domain tasks."""
+    cap = max(1, min(3, int(configured_max)))
+    if cap <= 2:
+        return cap
+    text = (prompt or "").lower()
+    scores = {domain: sum(1 for word in words if word.lower() in text)
+              for domain, words in _DOMAIN_KEYWORDS.items()}
+    active_domains = sum(1 for score in scores.values() if score >= 2)
+    hard = bool(re.search(r"(?i)(\bhard\b|\bexpert\b|高难|困难|难度\s*[:：]\s*(高|困难))", text))
+    return 3 if hard or active_domains >= 2 else 2
 
 
 def build_task_graph(parallel_solvers: int = 2) -> tuple[dict, ...]:
@@ -213,9 +228,11 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
     last_session: Optional[str] = None
 
     primary_agent, secondary_agent, routed_agents = route_experts(agent, prompt)
+    tertiary_agent = routed_agents[2] if len(routed_agents) > 2 else secondary_agent
     role_agents = {
         "recon": primary_agent, "solver": primary_agent,
-        "solver-alt": secondary_agent, "verifier": secondary_agent,
+        "solver-alt": secondary_agent, "solver-tertiary": tertiary_agent,
+        "verifier": secondary_agent,
         "rescue": primary_agent if primary_agent != secondary_agent else agent,
     }
 
@@ -240,7 +257,8 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
         return flag, output
 
     _, recon = call("recon")
-    dag = build_task_graph(cfg.parallel_solvers)
+    solver_count = adaptive_solver_count(prompt, cfg.parallel_solvers)
+    dag = build_task_graph(solver_count)
     completed_nodes = {"recon"}
     ready_solvers = ready_task_ids(dag, completed_nodes)
     solver_roles = [next(node["role"] for node in dag if node["id"] == node_id)
