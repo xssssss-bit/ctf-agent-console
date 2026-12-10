@@ -432,6 +432,7 @@ def run_swarm_solver(agent: str, prompt: str, model: str, timeout: int,
 
 # run_swarm uses this hook after independent verification to stop sibling processes.
 run_swarm_solver.cancel_session = process_control.cancel_session
+run_swarm_solver.reset_session = process_control.reset_session
 
 
 def _looks_like_placeholder(inner: str) -> bool:
