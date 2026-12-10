@@ -266,6 +266,36 @@ class Blackboard:
             self._conn.commit()
             return cur.rowcount > 0
 
+    def refresh_task_payload(self, task_id: str, payload: dict,
+                             max_attempts: int = 3) -> bool:
+        """Refresh routing metadata without resetting an active lease or retry count."""
+        now = time.time()
+        limit = max(1, min(20, int(max_attempts)))
+        with self._lock:
+            cur = self._conn.execute(
+                "UPDATE swarm_tasks SET payload=?,max_attempts=?,updated=? "
+                "WHERE task_id=? AND status IN ('queued','dead','done')",
+                (json.dumps(payload or {}, ensure_ascii=False), limit, now, str(task_id)))
+            # A terminal task can be explicitly re-queued when the local queue
+            # has been deliberately retried; do not touch currently running owners.
+            if cur.rowcount == 0:
+                row = self._conn.execute(
+                    "SELECT status FROM swarm_tasks WHERE task_id=?", (str(task_id),)).fetchone()
+                if row is None:
+                    cur = self._conn.execute(
+                        "INSERT INTO swarm_tasks(task_id,scope,payload,status,attempts,max_attempts,"
+                        "available_at,created,updated) VALUES(?,?,?,'queued',0,?,?,?,?)",
+                        (str(task_id), str(task_id), json.dumps(payload or {}, ensure_ascii=False),
+                         limit, now, now, now))
+                elif row["status"] in ("dead", "done"):
+                    cur = self._conn.execute(
+                        "UPDATE swarm_tasks SET payload=?,status='queued',attempts=0,"
+                        "max_attempts=?,owner='',lease_until=0,available_at=?,last_error='',updated=? "
+                        "WHERE task_id=? AND status IN ('dead','done')",
+                        (json.dumps(payload or {}, ensure_ascii=False), limit, now, now, str(task_id)))
+            self._conn.commit()
+            return bool(cur.rowcount)
+
     def claim_task(self, owner: str, lease_seconds: int = 120,
                    scope: str | None = None) -> dict | None:
         """Atomically claim the oldest ready task; expired leases become reclaimable."""
