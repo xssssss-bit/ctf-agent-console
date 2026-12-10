@@ -683,6 +683,7 @@ def solve_one(events_id: str, task: dict, tok: str, st: dict, opts) -> dict:
     entry["routed_agents"] = list(swarm_result.routed_agents)
     entry["evidence_count"] = len(swarm_result.evidence)
     entry["failed_agents"] = list(swarm_result.failed_agents)
+    entry["task_graph"] = list(swarm_result.task_graph)
     if BLACKBOARD and swarm_result.failed_agents:
         for failed_agent in swarm_result.failed_agents:
             try:
