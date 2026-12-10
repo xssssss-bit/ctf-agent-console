@@ -498,6 +498,23 @@ def _dec_line(b):
     return b.decode("utf-8", "replace")
 
 
+
+_MODEL_SLOT_LOCK = threading.Lock()
+_MODEL_SLOTS = {}
+
+
+def _model_slot(model):
+    """Process-wide per-model gate: queue concurrent tasks instead of stampeding one API."""
+    key = str(model or "default").strip().lower()
+    limit = max(1, min(8, int(os.environ.get("DACTF_MODEL_CONCURRENCY", "2"))))
+    with _MODEL_SLOT_LOCK:
+        slot = _MODEL_SLOTS.get(key)
+        if slot is None:
+            slot = threading.BoundedSemaphore(limit)
+            _MODEL_SLOTS[key] = slot
+        return slot
+
+
 def _run_opencode(root, row, log_path, timeout=900, prompt_text=None, model_override=None):
     """边跑边记：stdout 既写日志文件，也进内存环形缓冲（网页实时看）。"""
     app = CTF.app_dir(root)
@@ -518,45 +535,58 @@ def _run_opencode(root, row, log_path, timeout=900, prompt_text=None, model_over
     with LOCK:
         PIPE["live"][row["id"]] = buf
         PIPE["meta"][row["id"]] = meta
-    with io.open(log_path, "w", encoding="utf-8", errors="replace") as log:
-        log.write("$ " + " ".join(argv[:-1]) + " <prompt>\n")
-        log.write(active_prompt + "\n---\n")
-        log.flush()
-        p = subprocess.Popen(argv, cwd=app, env=env, stdout=subprocess.PIPE,
-                             stderr=subprocess.STDOUT, text=False,
-                             errors="replace", bufsize=1)
-        DACTF_PROCESS.register(row.get("session"), p)
-        PIPE["procs"][row["id"]] = p
-
-        def _pump():
+    slot = _model_slot(model)
+    wait_started = time.time()
+    if not slot.acquire(timeout=max(1, int(timeout))):
+        with io.open(log_path, "w", encoding="utf-8", errors="replace") as log:
+            log.write("MODEL_QUEUE_TIMEOUT: 等待模型并发槽位超时；任务未启动，可稍后重试。\\n")
+        meta["ended"] = now()
+        meta["code"] = -8
+        return -8, time.time() - t0
+    meta["model_queue_wait_seconds"] = round(time.time() - wait_started, 3)
+    try:
+        with io.open(log_path, "w", encoding="utf-8", errors="replace") as log:
+            log.write("$ " + " ".join(argv[:-1]) + " <prompt>\n")
+            log.write(active_prompt + "\n---\n")
+            log.flush()
+            p = subprocess.Popen(argv, cwd=app, env=env, stdout=subprocess.PIPE,
+                                 stderr=subprocess.STDOUT, text=False,
+                                 errors="replace", bufsize=1)
+            DACTF_PROCESS.register(row.get("session"), p)
+            PIPE["procs"][row["id"]] = p
+    
+            def _pump():
+                try:
+                    for line in p.stdout:
+                        txt = re.sub("\ufffd+", "", _dec_line(line))
+                        buf.append(txt.rstrip("\r\n")[:2000])
+                        meta["line"] += 1
+                        meta["bytes"] += len(line)
+                        log.write(txt)
+                        log.flush()
+                except Exception:
+                    pass
+    
+            th = threading.Thread(target=_pump, daemon=True)
+            th.start()
             try:
-                for line in p.stdout:
-                    txt = re.sub("\ufffd+", "", _dec_line(line))
-                    buf.append(txt.rstrip("\r\n")[:2000])
-                    meta["line"] += 1
-                    meta["bytes"] += len(line)
-                    log.write(txt)
-                    log.flush()
-            except Exception:
-                pass
-
-        th = threading.Thread(target=_pump, daemon=True)
-        th.start()
-        try:
-            p.wait(timeout=timeout)
-            code = p.returncode
-        except subprocess.TimeoutExpired:
-            try:
-                subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"], capture_output=True, timeout=20)
-            except Exception:
-                pass
-            code = -9
-        finally:
-            th.join(timeout=6)
-            DACTF_PROCESS.unregister(row.get("session"), p)
-            PIPE["procs"].pop(row["id"], None)
-            meta["ended"] = now()
-            meta["code"] = code
+                p.wait(timeout=timeout)
+                code = p.returncode
+            except subprocess.TimeoutExpired:
+                try:
+                    subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"], capture_output=True, timeout=20)
+                except Exception:
+                    pass
+                code = -9
+            finally:
+                th.join(timeout=6)
+                DACTF_PROCESS.unregister(row.get("session"), p)
+                PIPE["procs"].pop(row["id"], None)
+                meta["ended"] = now()
+                meta["code"] = code
+    
+    finally:
+        slot.release()
     if code != 0:
         _note_model_health(root, model, log_path)
     return code, time.time() - t0
@@ -750,7 +780,9 @@ def _swarm_blackboard(root):
 def _run_dactf_swarm(root, row, log_path, base_prompt=None, blackboard=None):
     """Run the same bounded Recon/Solver/Verifier swarm used by monitor.py."""
     prompt = base_prompt if base_prompt is not None else _prompt(root, row)
-    model = default_model(root)
+    # Start with the primary expert's configured model; each routed specialist
+    # may override it independently in runner() below.
+    model = agent_model(root, row.get("agent")) or default_model(root)
     timeout = max(60, min(2700, int(os.environ.get("DACTF_PIPE_TIMEOUT", "900"))))
     board = blackboard or _swarm_blackboard(root)
 
@@ -763,8 +795,10 @@ def _run_dactf_swarm(root, row, log_path, base_prompt=None, blackboard=None):
         suffix = hashlib.sha1(role_row["session"].encode()).hexdigest()[:8]
         role_log = os.path.join(os.path.dirname(log_path),
                                 "%s-%s.log" % (re.sub(r"\W+", "_", row["name"])[:24], suffix))
+        # Expert-specific model settings win over the swarm's fallback model.
+        effective_model = agent_model(root, agent) or role_model or model
         code, _secs = _run_opencode(root, role_row, role_log, timeout=role_timeout,
-                                    prompt_text=role_prompt, model_override=role_model or model)
+                                    prompt_text=role_prompt, model_override=effective_model)
         raw = _read_text(role_log, 300000)
         output = raw.split("\n---\n", 1)[-1] if "\n---\n" in raw else raw
         candidate = _find_flag(output) if code == 0 else ""
