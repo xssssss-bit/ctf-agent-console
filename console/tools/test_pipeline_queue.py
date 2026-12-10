@@ -75,7 +75,7 @@ class PipelineQueueSafetyTests(unittest.TestCase):
         task_dir = os.path.join(self.root, *rel.split("/"))
         os.makedirs(os.path.join(task_dir, "files"), exist_ok=True)
         with open(os.path.join(task_dir, "题目.md"), "w", encoding="utf-8") as fh:
-            fh.write("# challenge\\nRSA modulus and ciphertext\\n")
+            fh.write("# challenge\nRSA modulus and ciphertext\n")
         with open(os.path.join(task_dir, "files", "challenge.txt"), "w", encoding="utf-8") as fh:
             fh.write("RSA private exponent and ciphertext")
         with pipeline.db() as con:
@@ -402,7 +402,7 @@ class PipelineQueueSafetyTests(unittest.TestCase):
         files_dir = os.path.join(task_dir, "files")
         os.makedirs(files_dir, exist_ok=True)
         with open(os.path.join(task_dir, "题目.md"), "w", encoding="utf-8") as fh:
-            fh.write("# 题目1\\n附件在 files 目录。\\n")
+            fh.write("# 题目1\n附件在 files 目录。\n")
         archive = os.path.join(files_dir, "challenge.zip")
         with zipfile.ZipFile(archive, "w") as zf:
             zf.writestr("README.txt", "RSA modulus n and ciphertext c; recover plaintext with private key.")
@@ -417,11 +417,31 @@ class PipelineQueueSafetyTests(unittest.TestCase):
         files_dir = os.path.join(task_dir, "files")
         os.makedirs(files_dir, exist_ok=True)
         with open(os.path.join(task_dir, "题目.md"), "w", encoding="utf-8") as fh:
-            fh.write("# challenge\\n附件见文件。")
+            fh.write("# challenge\n附件见文件。")
         with open(os.path.join(files_dir, "payload.bin"), "wb") as fh:
-            fh.write(b"\\x00\\x01\\x02" + b"RSA modulus ciphertext private exponent" + b"\\x00" * 50000)
+            fh.write(b"\x00\x01\x02" + b"RSA modulus ciphertext private exponent" + b"\x00" * 50000)
         agent, _why, _names, _statement = pipeline._classify_challenge(self.root, rel, "challenge")
         self.assertEqual(agent, "ctf-crypto")
+
+    def test_attachment_extension_routes_without_text_clues(self):
+        self.assertEqual(pipeline.classify("challenge capture.pcap")[0], "ctf-misc")
+        self.assertEqual(pipeline.classify("challenge source.php")[0], "ctf-web")
+        self.assertEqual(pipeline.classify("challenge mobile.apk")[0], "ctf-reverse")
+        self.assertEqual(pipeline.classify("challenge archive.jar")[0], "ctf-reverse")
+
+    def test_extension_is_taken_from_actual_nested_attachment_filename(self):
+        rel = "challenges/inbox/extension-only"
+        task_dir = os.path.join(self.root, *rel.split("/"))
+        files_dir = os.path.join(task_dir, "files")
+        os.makedirs(files_dir, exist_ok=True)
+        with open(os.path.join(task_dir, "题目.md"), "w", encoding="utf-8") as fh:
+            fh.write("# challenge\\n")
+        with open(os.path.join(files_dir, "endpoint.php"), "wb") as fh:
+            fh.write(b"\\x00\\x01binary-no-keywords")
+        agent, why, names, _statement = pipeline._classify_challenge(self.root, rel, "challenge")
+        self.assertEqual(agent, "ctf-web")
+        self.assertIn("endpoint.php", " ".join(names))
+        self.assertIn("filetype=.php", why)
 
     def test_generic_image_magic_does_not_override_semantic_route(self):
         rel = "challenges/inbox/image-crypto"
