@@ -23,6 +23,11 @@ import sqlite3
 import threading
 import time
 
+try:
+    from .input_guard import redact_sensitive_text
+except ImportError:
+    from input_guard import redact_sensitive_text
+
 DEFAULT_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                             ".cf_blackboard.db")
 
@@ -360,7 +365,7 @@ class Blackboard:
                 "INSERT OR REPLACE INTO swarm_agents"
                 "(agent_id,task_id,role,model,status,started_at,heartbeat_at,finished_at,last_error) "
                 "VALUES(?,?,?,?, 'running',?,?,NULL,'')",
-                (str(agent_id), str(task_id), str(role), str(model or "")[:160], now, now))
+                (str(agent_id), str(task_id), redact_sensitive_text(role, limit=80), redact_sensitive_text(model, limit=160), now, now))
             self._conn.commit()
 
     def agent_heartbeat(self, agent_id: str) -> bool:
@@ -379,7 +384,7 @@ class Blackboard:
             cur = self._conn.execute(
                 "UPDATE swarm_agents SET status=?,heartbeat_at=?,finished_at=?,last_error=? "
                 "WHERE agent_id=? AND status='running'",
-                (status, time.time(), time.time(), str(error or "")[:600], str(agent_id)))
+                (status, time.time(), time.time(), redact_sensitive_text(error, limit=600), str(agent_id)))
             self._conn.commit()
             return cur.rowcount == 1
 
