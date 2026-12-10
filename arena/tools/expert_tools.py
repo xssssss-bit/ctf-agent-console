@@ -51,11 +51,12 @@ def tool_catalog(role: str, workspace: str = "") -> str:
         return "本角色没有注册工具。"
     workspace_arg = '"' + workspace.replace('"', '') + '"' if workspace else '"<题目目录绝对路径>"'
     return (
-        "\n[DACTF EXPERT TOOLBOX — READ ONLY]\n"
-        "从 arena 目录执行：python tools/sandbox.py --workspace " + workspace_arg + " --role "
+        "\n[DACTF EXPERT TOOLBOX — READ ONLY; SANDBOX INTEGRATION STATUS: MANUAL ONLY]\n"
+        "命令模板（需由受控执行器显式调用）：python tools/sandbox.py --workspace " + workspace_arg + " --role "
         + str(role).lower()
         + " --tool <工具名> [参数]\n"
-        "工具必须经 Docker 沙箱运行；容器禁网、只读挂载题目目录、限制 CPU/内存/PID，不会运行题目二进制。Docker 不可用时直接失败，不回退宿主机。"
+        "重要：当前 OpenCode 蜂群编排器尚未把这些工具注册为可强制调用的工具通道；本段只是提示文本，不能构成安全隔离，也不能证明 Agent 已在 Docker 内运行。"
+        "只有实际执行 sandbox.py 时，才会应用 Docker 的 --network none、只读挂载、资源限制；Docker 不可用时 fail closed，不得回退宿主机。"
         "路径必须相对工作区。输出为 JSON。\n"
         "本角色可用工具：" + ", ".join(allowed) + "\n"
         "常用示例：\n"
