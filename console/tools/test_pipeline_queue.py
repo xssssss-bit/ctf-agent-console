@@ -141,5 +141,32 @@ class PipelineQueueSafetyTests(unittest.TestCase):
         self.assertTrue(any(a["role"].startswith("verifier/") for a in agents))
 
 
+    def test_failed_swarm_attempt_requeues_both_pipeline_and_blackboard(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        rel = "challenges/inbox/retry-web"
+        task_dir = os.path.join(self.root, *rel.split("/"))
+        os.makedirs(os.path.join(task_dir, "files"), exist_ok=True)
+        with open(os.path.join(task_dir, "题目.md"), "w", encoding="utf-8") as fh:
+            fh.write("# Web challenge\n\n## 目标地址\nhttps://authorized.example.test\n")
+        pipeline._register(self.root, rel, "retry-web", "retry-web")
+        with pipeline.db() as con:
+            row = dict(con.execute("SELECT * FROM queue WHERE rel=?", (rel,)).fetchone())
+        board = pipeline._swarm_blackboard(self.root)
+        owner = "pipeline-test"
+        self.assertIsNotNone(board.claim_task(owner, lease_seconds=120, scope=rel))
+        fake_result = SimpleNamespace(verified=False, roles_run=("recon",),
+                                      routed_agents=("ctf-web",))
+        with patch.object(pipeline, "_run_dactf_swarm",
+                          return_value=(fake_result, None, "No verified flag", board)):
+            pipeline.run_one(self.root, row)
+        with pipeline.db() as con:
+            state = con.execute("SELECT status,attempts FROM queue WHERE rel=?", (rel,)).fetchone()
+        self.assertEqual(state["status"], "queued")
+        self.assertEqual(state["attempts"], 1)
+        self.assertEqual(board.task_status(rel)["status"], "queued")
+
+
 if __name__ == "__main__":
     unittest.main()
