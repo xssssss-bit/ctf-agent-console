@@ -353,7 +353,7 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
                 + (solver_context + "\n\n" + output)[-14000:]
             )
             _, early_output = call("verifier", early_context, "ctf-verifier", f"early-{role}")
-            early_ok = bool(re.search(r"(?im)^\\s*VERDICT\\s*:\\s*VERIFIED\\s*$", early_output))
+            early_ok = bool(re.search(r"(?im)^\s*VERDICT\s*:\s*VERIFIED\s*$", early_output))
             early_verification[flag] = (early_ok, early_output)
             if early_ok:
                 for sibling_future, sibling_role in solver_futures.items():
@@ -456,7 +456,7 @@ def run_swarm(challenge_id: str, agent: str, prompt: str, model: str,
             approved, verification = early_verification[candidate]
         else:
             _, verification = call("verifier", verify_context, verifier_agent, f"candidate-{candidate_index + 1}")
-            approved = bool(re.search(r"(?im)^\\s*VERDICT\\s*:\\s*VERIFIED\\s*$", verification))
+            approved = bool(re.search(r"(?im)^\s*VERDICT\s*:\s*VERIFIED\s*$", verification))
         completed_nodes.add(node_id)
         if not approved and source_agent not in failed_agents:
             failed_agents.append(source_agent)
