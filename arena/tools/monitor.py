@@ -674,10 +674,22 @@ def solve_one(events_id: str, task: dict, tok: str, st: dict, opts) -> dict:
         f"{events_id}:{rel}", agent, prompt, opts.model, opts.timeout, run_swarm_solver
     )
     flag, tail, session = swarm_result.flag, swarm_result.transcript, swarm_result.session
+    log(f"[{rel}] 蜂群路由：{' -> '.join(swarm_result.routed_agents) or agent}；角色：{', '.join(swarm_result.roles_run)}；证据：{len(swarm_result.evidence)} 条")
     entry["attempts"] = int(entry.get("attempts", 0)) + 1
     entry["session"] = session
     entry["swarm_roles"] = list(swarm_result.roles_run)
     entry["verified"] = bool(swarm_result.verified)
+    entry["routed_agents"] = list(swarm_result.routed_agents)
+    entry["evidence_count"] = len(swarm_result.evidence)
+    if BLACKBOARD and swarm_result.evidence:
+        for evidence in swarm_result.evidence:
+            try:
+                BLACKBOARD.add_evidence(
+                    rel, evidence.get("kind", ""), evidence.get("source", ""),
+                    evidence.get("summary", ""), evidence.get("confidence", 0.5), agent
+                )
+            except Exception as e:
+                log(f"[{rel}] 证据账本写入失败（忽略）：{e}")
     if not flag:
         entry.update(status="failed", error=(tail or "no flag")[-600:], updated=time.strftime("%F %T"))
         save_state(st)
